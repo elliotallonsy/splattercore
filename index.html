@@ -659,7 +659,8 @@ function animateSg(dt,now,speed,step,lift){
   sg.kick=Math.max(0,sg.kick-dt*5.5);sg.t-=dt;
   if(sg.pumpT>0){sg.pumpT+=dt;if(sg.pumpT>.62)sg.pumpT=0;}
   const u=sg.pumpT>0?Math.min(1,Math.max(0,(sg.pumpT-.14)/.42)):0, slide=Math.sin(u*Math.PI);
-  if(sg.pumpT>0&&!sg.ejected&&u>.45){sg.ejected=1;eject(sg);play('giro',.25,.8,.1);}
+  if(sg.pumpT>.13&&!sg.pumpS){sg.pumpS=1;play('pump',.5,1.1);}   /* som do pump acompanha o forend */
+  if(sg.pumpT>0&&!sg.ejected&&u>.45){sg.ejected=1;eject(sg);}
   sg.rp+=((sg.reloading?1:0)-sg.rp)*Math.min(1,dt*8);
   const cyc=sg.reloading?Math.max(0,1-sg.rt/.38):0, tap=sg.reloading?Math.sin(Math.min(1,cyc)*Math.PI):0;
   const kick=sg.kick*sg.kick, breathe=Math.sin(now*1.7)*.005, bobY=-Math.abs(Math.sin(step*.5))*.02*speed, bobX=Math.sin(step*.5)*.01*speed;
@@ -748,7 +749,7 @@ $('popsOn').checked=popsEnabled;
 $('popsOn').addEventListener('change',e=>{popsEnabled=e.target.checked;if(!popsEnabled)clearPops();try{localStorage.setItem('galpao-popups',popsEnabled?'1':'0');}catch(err){}});
 try{const v=localStorage.getItem('galpao-volume');if(v!==null&&v>=0&&v<=150)setVolume(+v);}catch(e){}
 /* sons gravados (pasta sons/); o que não carregar cai no som sintetizado */
-const SOUNDS=['tiro','recarga','giro','explosao','respingo','dash'];
+const SOUNDS=['tiro','recarga','giro','explosao','respingo','dash','pump','pulo','aterrissar','passo1','passo2','passo3','passo4'];
 const raw={}, snd={}, lastPlay={};
 SOUNDS.forEach(n=>{raw[n]=fetch('sons/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():null).catch(()=>null);});
 function initAudio(){
@@ -925,7 +926,7 @@ function switchTo(i){
   if(state!=='play'||i===(pending===null?weapon:pending))return;
   if(i===1&&!sg.active){
     if(charge<100){say('Espingarda carregando · '+Math.floor(charge)+'%');beep(170,.09,'square',.06,110);return;}
-    sg.active=true;sg.ammo=SG_MAG;charge=0;sg.pumpT=.001;sg.ejected=1;play('giro',.3,.9,.1);
+    sg.active=true;sg.ammo=SG_MAG;charge=0;sg.pumpT=.001;sg.pumpS=0;sg.ejected=1;
   }
   pending=i;guns.forEach(g=>{g.reload=0;});sg.reloading=false;
   play('giro',.2,1.5,.1);hud();
@@ -941,7 +942,7 @@ function reloadSg(){}   /* habilidade: sem recarga, 6 tiros por carga */
 const pel=new THREE.Vector3();
 function shootgun(){
   if(state!=='play'||weapon!==1||pending!==null||sg.cool>0||sg.ammo<=0)return;
-  sg.reloading=false;sg.ammo--;sg.cool=.6;sg.kick=1;sg.pumpT=.001;sg.ejected=0;sg.t=.07;
+  sg.reloading=false;sg.ammo--;sg.cool=.6;sg.kick=1;sg.pumpT=.001;sg.pumpS=0;sg.ejected=0;sg.t=.07;
   sg.fs=rnd(2.3,3);sg.flash.rotation.z=rnd(0,6.3);sg.star.rotation.z=rnd(0,6.3);
   if(!play('tiro',.55,.5))beep(110,.2,'sawtooth',.2,35);
   beep(70,.25,'sine',.3,30);play('explosao',.28,1.7,.05);
@@ -1110,9 +1111,9 @@ function movePlayer(dt){
     p.vx+=ax*k;p.vz+=az*k;
   }
   if(p.buffer>0){
-    if(p.coyote>0){p.vy=JUMP;p.buffer=p.coyote=0;p.ground=false;beep(220,.12,'sine',.08,440);}
+    if(p.coyote>0){p.vy=JUMP;p.buffer=p.coyote=0;p.ground=false;if(!play('pulo',.35,rnd(.95,1.05)))beep(220,.12,'sine',.08,440);}
     else if(p.air>0){p.air--;p.vy=JUMP2;p.buffer=0;p.dash=0;
-      if(moving){p.vx=i.x*SPEED;p.vz=i.z*SPEED;}beep(330,.12,'sine',.08,660);}
+      if(moving){p.vx=i.x*SPEED;p.vz=i.z*SPEED;}if(!play('pulo',.3,1.2))beep(330,.12,'sine',.08,660);}
   }
   const n=Math.ceil(Math.hypot(p.vx,p.vz)*dt/.2)||1;
   for(let k=0;k<n;k++){const hit=move(p,p.vx*dt/n,p.vz*dt/n,.4);if(hit.x)p.vx=0;if(hit.z)p.vz=0;}
@@ -1120,12 +1121,15 @@ function movePlayer(dt){
   p.y+=p.vy*dt;
   const g=ground(p.x,p.z,.4,p.y-Math.min(0,p.vy*dt));
   if(p.y<=g&&p.vy<=0){
-    if(!p.ground&&p.vy<-4)p.dip=Math.min(.22,-p.vy*.018);
+    if(!p.ground&&p.vy<-4){p.dip=Math.min(.22,-p.vy*.018);play('aterrissar',Math.min(.5,.12+(-p.vy)*.03),rnd(.95,1.05),.1);}
     p.y=g;p.vy=0;p.ground=true;p.air=1;
   }else p.ground=false;
   p.dip*=Math.exp(-10*dt);
   p.roll+=(-i.r*.018-p.roll)*Math.min(1,10*dt);
   if(p.ground&&moving)S.walk=(S.walk||0)+Math.hypot(p.vx,p.vz)*dt*1.5;
+  /* um passo a cada meio ciclo do balanço da câmera, sorteando entre 4 variações */
+  const st=Math.floor((S.walk||0)/Math.PI);
+  if(st!==S.stepN){if(S.stepN!==undefined&&p.ground)play('passo'+(1+(Math.random()*4|0)),.2,rnd(.92,1.08));S.stepN=st;}
   $('dashlbl').textContent=p.cd>0?'Dash '+Math.ceil(p.cd)+'s':'Dash pronto';$('dashbar').firstChild.style.width=(p.cd>0?Math.max(0,1-p.cd/DASHCD)*100:100)+'%';
 }
 function update(dt){
