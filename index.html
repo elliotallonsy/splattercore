@@ -602,6 +602,23 @@ function eject(gun){
   m.position.copy(gun.g.position);m.position.y+=.05;camera.add(m);
   shells.push({m,vx:gun.side*rnd(.5,.9),vy:rnd(.6,1),vz:rnd(-.1,.25),t:.45});
 }
+/* cartucho grosso da espingarda: casco rosa com base de metal, sai girando forte com um sopro de fumaça */
+const shellHullGeo=new THREE.CylinderGeometry(1,1,1,10), shellBaseMat=phong(0x2a2c30,70,0x8a8f99);
+let puffs=[];
+function ejectShell(gun){
+  const m=new THREE.Group();
+  const hull=new THREE.Mesh(shellHullGeo,hot);hull.scale.set(.016,.05,.016);m.add(hull);
+  const base=new THREE.Mesh(shellHullGeo,shellBaseMat);base.scale.set(.0175,.016,.0175);base.position.y=-.03;m.add(base);
+  const rim=new THREE.Mesh(shellHullGeo,shellBaseMat);rim.scale.set(.02,.004,.02);rim.position.y=-.038;m.add(rim);
+  m.position.copy(gun.g.position);m.position.x+=.03;m.position.y+=.07;m.position.z+=.05;m.rotation.z=1.2;camera.add(m);
+  shells.push({m,vx:rnd(1.1,1.5),vy:rnd(1.2,1.6),vz:rnd(0,.3),t:.6,spin:rnd(22,30),clink:1});
+  for(let k=0;k<4;k++){
+    const p=new THREE.Mesh(flashGeo,new THREE.MeshBasicMaterial({color:0x9a9aa6,transparent:true,opacity:.45,depthWrite:false}));
+    p.position.copy(m.position);p.position.x+=rnd(-.02,.02);p.scale.setScalar(rnd(.4,.7));camera.add(p);
+    puffs.push({m:p,t:.5,vx:rnd(.1,.35),vy:rnd(.15,.35),vz:rnd(-.1,.1)});
+  }
+  beep(260,.05,'square',.05,180);
+}
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
 function animateGuns(dt){
   const now=performance.now()/1000, k=Math.min(1,dt*10);
@@ -651,7 +668,10 @@ function animateGuns(dt){
     gun.flash.visible=fl>0;gun.flash.scale.setScalar((gun.fs||1)*(.45+.55*fl));gun.light.intensity=fl*fl*2.6;
   }
   animateSg(dt,now,speed,step,lift);
-  shells=shells.filter(c=>{c.t-=dt;c.vy-=4.5*dt;const q=c.m.position;q.x+=c.vx*dt;q.y+=c.vy*dt;q.z+=c.vz*dt;c.m.rotation.x+=14*dt;c.m.rotation.z+=9*dt;
+  puffs=puffs.filter(c=>{c.t-=dt;const q=c.m.position;q.x+=c.vx*dt;q.y+=c.vy*dt;q.z+=c.vz*dt;c.m.scale.multiplyScalar(1+dt*2.2);c.m.material.opacity=Math.max(0,c.t*.9);if(c.t>0)return true;camera.remove(c.m);c.m.material.dispose();return false;});
+  shells=shells.filter(c=>{c.t-=dt;c.vy-=4.5*dt;const q=c.m.position;q.x+=c.vx*dt;q.y+=c.vy*dt;q.z+=c.vz*dt;c.m.rotation.x+=(c.spin||14)*dt;c.m.rotation.z+=(c.spin?c.spin*.6:9)*dt;
+    if(c.clink&&c.t<.18){c.clink=0;beep(190,.07,'square',.06,120);beep(620,.03,'triangle',.03,480);}   /* cartucho batendo no chão */
+   
     if(c.t>0)return true;camera.remove(c.m);return false;});
 }
 function animateSg(dt,now,speed,step,lift){
@@ -659,8 +679,11 @@ function animateSg(dt,now,speed,step,lift){
   sg.kick=Math.max(0,sg.kick-dt*5.5);sg.t-=dt;
   if(sg.pumpT>0){sg.pumpT+=dt;if(sg.pumpT>.62)sg.pumpT=0;}
   const u=sg.pumpT>0?Math.min(1,Math.max(0,(sg.pumpT-.14)/.42)):0, slide=Math.sin(u*Math.PI);
-  if(sg.pumpT>.13&&!sg.pumpS){sg.pumpS=1;play('pump',.5,1.1);}   /* som do pump acompanha o forend */
-  if(sg.pumpT>0&&!sg.ejected&&u>.45){sg.ejected=1;eject(sg);}
+  /* som do pump acompanha o forend, com um baque grave em cada batida (vai e volta) */
+  if(sg.pumpT>.08&&!sg.pumpS){sg.pumpS=1;play('pump',.7,1);}
+  if(sg.pumpT>.16&&sg.pumpS===1){sg.pumpS=2;beep(75,.1,'sine',.28,38);}
+  if(sg.pumpT>.54&&sg.pumpS===2){sg.pumpS=3;beep(58,.16,'sine',.34,28);beep(140,.05,'square',.06,70);if(!calm){S.shake=Math.max(S.shake,.25);}}
+  if(sg.pumpT>0&&!sg.ejected&&u>.45){sg.ejected=1;ejectShell(sg);}
   sg.rp+=((sg.reloading?1:0)-sg.rp)*Math.min(1,dt*8);
   const cyc=sg.reloading?Math.max(0,1-sg.rt/.38):0, tap=sg.reloading?Math.sin(Math.min(1,cyc)*Math.PI):0;
   const kick=sg.kick*sg.kick, breathe=Math.sin(now*1.7)*.005, bobY=-Math.abs(Math.sin(step*.5))*.02*speed, bobX=Math.sin(step*.5)*.01*speed;
@@ -680,7 +703,7 @@ function animateSg(dt,now,speed,step,lift){
 }
 function resetGuns(){
   guns.forEach(g=>{g.ammo=MAG;g.reload=g.cool=g.kick=g.t=g.pull=0;});
-  shells.forEach(c=>camera.remove(c.m));shells=[];draw=1;
+  shells.forEach(c=>camera.remove(c.m));shells=[];puffs.forEach(c=>camera.remove(c.m));puffs=[];draw=1;
   weapon=0;pending=null;charge=0;Object.assign(sg,{active:false,spent:0,ammo:0,cool:0,kick:0,t:0,pumpT:0,ejected:1,reloading:false,rt:0,rp:0});setWeaponVisible();
 }
 
@@ -1111,9 +1134,9 @@ function movePlayer(dt){
     p.vx+=ax*k;p.vz+=az*k;
   }
   if(p.buffer>0){
-    if(p.coyote>0){p.vy=JUMP;p.buffer=p.coyote=0;p.ground=false;if(!play('pulo',.35,rnd(.95,1.05)))beep(220,.12,'sine',.08,440);}
+    if(p.coyote>0){p.vy=JUMP;p.buffer=p.coyote=0;p.ground=false;if(!play('pulo',.15,rnd(.95,1.05)))beep(220,.12,'sine',.04,440);}
     else if(p.air>0){p.air--;p.vy=JUMP2;p.buffer=0;p.dash=0;
-      if(moving){p.vx=i.x*SPEED;p.vz=i.z*SPEED;}if(!play('pulo',.3,1.2))beep(330,.12,'sine',.08,660);}
+      if(moving){p.vx=i.x*SPEED;p.vz=i.z*SPEED;}if(!play('pulo',.13,1.2))beep(330,.12,'sine',.04,660);}
   }
   const n=Math.ceil(Math.hypot(p.vx,p.vz)*dt/.2)||1;
   for(let k=0;k<n;k++){const hit=move(p,p.vx*dt/n,p.vz*dt/n,.4);if(hit.x)p.vx=0;if(hit.z)p.vz=0;}
@@ -1121,7 +1144,7 @@ function movePlayer(dt){
   p.y+=p.vy*dt;
   const g=ground(p.x,p.z,.4,p.y-Math.min(0,p.vy*dt));
   if(p.y<=g&&p.vy<=0){
-    if(!p.ground&&p.vy<-4){p.dip=Math.min(.22,-p.vy*.018);play('aterrissar',Math.min(.5,.12+(-p.vy)*.03),rnd(.95,1.05),.1);}
+    if(!p.ground&&p.vy<-4){p.dip=Math.min(.22,-p.vy*.018);play('aterrissar',Math.min(.16,.04+(-p.vy)*.011),rnd(.95,1.05),.1);}
     p.y=g;p.vy=0;p.ground=true;p.air=1;
   }else p.ground=false;
   p.dip*=Math.exp(-10*dt);
