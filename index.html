@@ -710,6 +710,10 @@ function animateSg(dt,now,speed,step,lift){
   sg.g.scale.setScalar(.85);
   sg.heat=Math.max(0,sg.heat-dt*.4);const hc=Math.min(1,sg.heat);sg.glow.color.setRGB(.35+.65*hc,.06+.62*hc*hc,.2+.62*hc);
   sg.saddle.forEach((c,k)=>c.visible=k<sg.ammo);
+  if(weapon===1&&sg.heat>.7&&Math.random()<dt*16){   /* vapor saindo da coifa quente */
+    const v=new THREE.Vector3(rnd(-.03,.03),.12,rnd(-.55,-.22));sg.m.localToWorld(v);camera.worldToLocal(v);
+    const pm=new THREE.Mesh(flashGeo,new THREE.MeshBasicMaterial({color:0xe8d8e4,transparent:true,opacity:.3,depthWrite:false}));
+    pm.position.copy(v);pm.scale.setScalar(rnd(.25,.45));camera.add(pm);puffs.push({m:pm,t:.45,vx:rnd(-.05,.05),vy:rnd(.2,.35),vz:0});}
   sg.g.position.set(.17+player.roll*1.5+swayX*.5+bobX,-.27+breathe+bobY-swayY*.5+player.dip*.3-lift-draw*.35-sg.rp*.035-dashPose*.04,-.52+kick*.22+dashPose*.1);
   sg.g.rotation.set(kick*.55-swayY+draw*-1.3+sg.rp*.5+dashPose*.3,.1+swayX+sg.rp*.12+kick*.06,-sg.rp*.3-kick*.16);
   sg.pump.position.z=-.36+slide*.17;
@@ -725,7 +729,7 @@ function animateSg(dt,now,speed,step,lift){
 }
 function resetGuns(){
   guns.forEach(g=>{g.ammo=MAG;g.reload=g.cool=g.kick=g.t=g.pull=0;});
-  shells.forEach(c=>camera.remove(c.m));shells=[];puffs.forEach(c=>camera.remove(c.m));puffs=[];draw=1;
+  shells.forEach(c=>camera.remove(c.m));shells=[];puffs.forEach(c=>camera.remove(c.m));puffs=[];wfx.forEach(f=>scene.remove(f.m));wfx=[];draw=1;
   weapon=0;pending=null;charge=0;Object.assign(sg,{heat:0,active:false,spent:0,ammo:0,cool:0,kick:0,t:0,pumpT:0,ejected:1,reloading:false,rt:0,rp:0});setWeaponVisible();
 }
 
@@ -740,6 +744,25 @@ function drop(x,y,z,power,size){
   drops.push({m,vx:Math.cos(a)*h,vy:rnd(-.2,1)*power,vz:Math.sin(a)*h,size});
 }
 /* mancha: um miolo e alguns respingos, deitada no chão ou colada numa parede */
+/* efeitos no mundo: rastros dos chumbos e onda de choque na boca da espingarda */
+let wfx=[];
+const addMat=c=>new THREE.MeshBasicMaterial({color:c,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide});
+const ringGeo=new THREE.RingGeometry(.55,1,28);
+function tracer(a,b){
+  const len=a.distanceTo(b);if(len<.05)return;
+  const m=new THREE.Mesh(boxGeo,addMat(Math.random()<.5?0xffd0ea:0xff3fa4));
+  m.position.copy(a).lerp(b,.5);m.lookAt(b);m.scale.set(.018,.018,len);scene.add(m);
+  wfx.push({m,t:.09,life:.09});
+}
+function shock(p){
+  const m=new THREE.Mesh(ringGeo,addMat(0xff7ab8));m.position.copy(p);m.lookAt(camera.getWorldPosition(new THREE.Vector3()));m.scale.setScalar(.08);scene.add(m);
+  wfx.push({m,t:.2,life:.2,grow:7});
+}
+function updateWfx(dt){
+  wfx=wfx.filter(f=>{f.t-=dt;const k=Math.max(0,f.t/f.life);f.m.material.opacity=k;
+    if(f.grow)f.m.scale.multiplyScalar(1+f.grow*dt);
+    if(f.t>0)return true;scene.remove(f.m);f.m.material.dispose();return false;});
+}
 function splat(x,y,z,size,ry){
   const g=new THREE.Group(),m=any(paint);
   for(let i=0;i<4;i++){const c=new THREE.Mesh(splatGeo,m),a=rnd(0,7),d=i?size*rnd(.8,1.5):0;
@@ -824,7 +847,7 @@ let S, enemies=[], state='menu';
 const player={x:0,z:0};
 function reset(){
   enemies.forEach(e=>scene.remove(e.g));enemies=[];clearPaint();resetGuns();clearFx();clearPops();
-  S={hp:100,kills:0,lowWarned:false,heads:0,nextHead:5,nextKill:25,score:0,wave:0,glow:0,punch:0,shake:0,hurt:0,hit:0,msg:0,next:1,queue:0,spawn:0};
+  S={freeze:0,slow:0,hp:100,kills:0,lowWarned:false,heads:0,nextHead:5,nextKill:25,score:0,wave:0,glow:0,punch:0,shake:0,hurt:0,hit:0,msg:0,next:1,queue:0,spawn:0};
   Object.assign(player,{x:0,y:0,z:10,vx:0,vy:0,vz:0,ground:true,coyote:0,buffer:0,air:1,dash:0,cd:0,dip:0,roll:0});yaw=0;pitch=0;hud();
 }
 function hud(){
@@ -972,6 +995,7 @@ function switchTo(i){
   if(i===1&&!sg.active){
     if(charge<100){say('Espingarda carregando · '+Math.floor(charge)+'%');beep(170,.09,'square',.06,110);return;}
     sg.active=true;sg.ammo=SG_MAG;charge=0;sg.pumpT=.001;sg.pumpS=0;sg.ejected=1;
+    sg.heat=1.3;S.punch=1;if(!calm)S.shake=Math.max(S.shake,.5);play('explosao',.25,.7,.1);beep(50,.45,'sawtooth',.1,28);   /* entra com tudo: respiros em brasa */
   }
   pending=i;guns.forEach(g=>{g.reload=0;});sg.reloading=false;
   play('giro',.2,1.5,.1);hud();
@@ -999,15 +1023,21 @@ function shootgun(){
   }
   pitch=Math.min(1.4,pitch+.075);if(!calm){S.shake=Math.max(S.shake,.95);S.punch=1;}
   camera.updateMatrixWorld(true);enemies.forEach(e=>e.g.updateMatrixWorld(true));
-  const targets=walls.concat(enemies.flatMap(e=>e.parts)), hit=new Set();let any=false;
+  const targets=walls.concat(enemies.flatMap(e=>e.parts)), hit=new Set();let any=false,kills=0;
+  const mw=new THREE.Vector3(0,.05,-.76);sg.m.updateMatrixWorld(true);sg.m.localToWorld(mw);
+  shock(mw);if(!calm)S.glow=Math.max(S.glow,.35);
   for(let k=0;k<SG_PELLETS;k++){
     const r=k?Math.sqrt(Math.random())*.085:0,a=rnd(0,6.3);
     ray.setFromCamera({x:r*Math.cos(a)/camera.aspect,y:r*Math.sin(a)},camera);
     const seen=new Set();
     /* a bala atravessa até 3 inimigos em fila e perde força a cada um; paredes ainda barram */
-    let pierced=0;
+    let pierced=0,end=null;
     for(const h of ray.intersectObjects(targets)){
-      if(!h.object.userData.e)break;
+      end=h.point;
+      if(!h.object.userData.e){   /* bateu na parede: borrifa tinta onde acertou */
+        if(h.face&&Math.random()<.6){const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
+          if(Math.abs(n.y)>.5)splat(h.point.x,h.point.y+.005,h.point.z,rnd(.06,.12));else splat(h.point.x+n.x*.01,h.point.y,h.point.z+n.z*.01,rnd(.06,.12),Math.atan2(n.x,n.z));}
+        break;}
       const {e,head}=h.object.userData;
       if(!enemies.includes(e)||seen.has(e))continue;
       seen.add(e);
@@ -1016,11 +1046,14 @@ function shootgun(){
       any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;
       for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,3.4,rnd(.03,.06));
       if(e.hp<=0){explode(e);for(let i=0;i<12;i++)drop(e.x,rnd(.6,1.6),e.z,5.5,rnd(.04,.09));   /* a espingarda estoura de verdade */
-        scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=head?150:100;S.score+=pts;onKill(e,head,pts);hit.delete(e);}
+        scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=head?150:100;S.score+=pts;onKill(e,head,pts);hit.delete(e);kills++;}
       if(pierced>=3)break;
     }
+    tracer(mw,end||ray.ray.origin.clone().addScaledVector(ray.ray.direction,30));
   }
   if(any){S.hit=.18;play('respingo',.2,rnd(1.2,1.5),.1);}
+  /* parada de impacto: congela um instante ao matar; câmera lenta curta se matar mais de um */
+  if(kills&&!calm){S.freeze=.07;if(kills>=2){S.slow=.45;beep(55,.5,'sine',.25,25);}}
   hit.forEach(e=>{const dx=e.x-player.x,dz=e.z-player.z,d=Math.hypot(dx,dz)||1;move(e,dx/d*1.1,dz/d*1.1,.45);});  /* empurra os que sobraram */
   if(sg.ammo<=0)sg.spent=1;
   hud();
@@ -1234,8 +1267,9 @@ let last=performance.now();
 function frame(now){
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(state==='play'){
-    update(dt);
-    updatePaint(dt);updateFx(dt);guns.forEach(g=>{g.kick=Math.max(0,g.kick-dt*9);g.pull=Math.max(0,g.pull-dt*16);g.t-=dt;});animateGuns(dt);S.hit-=dt;S.msg-=dt;popTick(dt);S.hurt=Math.max(0,S.hurt-dt*2);
+    let tdt=dt;if(S.freeze>0){S.freeze-=dt;tdt=dt*.04;}else if(S.slow>0){S.slow-=dt;tdt=dt*.35;}
+    update(tdt);
+    updatePaint(tdt);updateWfx(dt);updateFx(dt);guns.forEach(g=>{g.kick=Math.max(0,g.kick-dt*9);g.pull=Math.max(0,g.pull-dt*16);g.t-=dt;});animateGuns(dt);S.hit-=dt;S.msg-=dt;popTick(dt);S.hurt=Math.max(0,S.hurt-dt*2);
   }
   if(state==='menu'&&!calm)yaw+=dt*.06;   /* o galpão gira devagar atrás do menu de início */
   camera.position.set(player.x,player.y+EYE-player.dip+Math.sin(S.walk||0)*.035,player.z);
