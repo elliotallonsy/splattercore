@@ -1,6 +1,8 @@
 # Splattercore
 
-FPS no navegador, feito em JavaScript com [Three.js](https://threejs.org/). Robôs invadiram o galpão: sobreviva ao maior número de ondas que conseguir. Cada robô eliminado explode em tinta rosa.
+FPS no navegador, feito em JavaScript com [Three.js](https://threejs.org/).
+
+Em um futuro distante, a entidade **Az'kharoth** devastou o mundo e o encheu de invocações feitas de tinta. **Mira** não quer salvar ninguém: ela só quer estourar todas. Sobreviva ao maior número de ondas que conseguir.
 
 **Jogar:** abra `index.html` em um servidor local ou acesse a versão publicada no GitHub Pages.
 

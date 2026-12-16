@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Splattercore</title>
-<meta name="claude:search" content="Jogo de tiro em primeira pessoa (FPS) no navegador, em português. Você anda por um galpão, mira, atira e sobrevive a ondas de robôs. Controles de teclado e mouse, com botões de toque no celular.">
+<meta name="claude:search" content="Jogo de tiro em primeira pessoa (FPS) no navegador, em português. Você é Mira e destrói ondas de criaturas de tinta invocadas pela entidade Az'kharoth, com submetralhadoras duplas e uma espingarda especial. Controles de teclado e mouse, com botões de toque no celular.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 /* Tela cheia: canvas 3D, HUD nos cantos, menu central */
@@ -227,8 +227,8 @@ body.inmenu .hud,body.inmenu #cross,body.inmenu .touch{visibility:hidden}
   <div id="menu">
     <aside id="side">
       <p id="logo" aria-label="Splattercore"><span>Splatter</span><span>core</span><i style="left:14px;--h:26px"></i><i style="left:62px;--h:40px;animation-delay:-1.2s"></i><i style="left:118px;--h:18px;animation-delay:-2.1s"></i></p>
-      <h1 id="title">Operação Galpão</h1>
-      <p id="sub">Robôs invadiram o galpão. Sobreviva ao maior número de ondas que conseguir.</p>
+      <h1 id="title">Território: o galpão</h1>
+      <p id="sub">Az'kharoth afogou o mundo em tinta e encheu tudo de invocações. Mira não quer salvar ninguém. Ela só quer estourar todas.</p>
       <nav id="nav" aria-label="Menu">
         <button class="mb primary" id="play">Jogar</button>
         <button class="mb" id="optBtn" aria-controls="opts" aria-expanded="false">Opções</button>
@@ -337,6 +337,7 @@ function skin(parent,m,w,h,d,x,y,z){
   const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);parent.add(o);return o;
 }
 const hot=phong(0xff3fa4,50,0x884466), blue=phong(0x22b8ff,60,0x4477aa);
+const shellHullGeo=new THREE.CylinderGeometry(1,1,1,10), shellBaseMat=phong(0x2a2c30,70,0x8a8f99);
 
 function buildGun(side){
   const wrap=wraps[side<0?0:1];
@@ -560,39 +561,59 @@ const sg=(()=>{
     return mat;
   };
   const sideBox=(w,h,d,x,y,z,mat,rx=0)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),[mat,mat,blk,blk,blk,blk]);o.position.set(x,y,z);o.rotation.x=rx;m.add(o);return o;};
-  sideBox(.085,.125,.3,0,-.005,.03,panel(1));                    /* receptor */
-  part(m,blk,.034,.012,.27,0,.066,.03);                          /* trilho superior */
-  part(m,pink,.006,.03,.012,.011,.087,.13);part(m,pink,.006,.03,.012,-.011,.087,.13);part(m,pink,.03,.008,.012,0,.1,.13);  /* alça de mira rosa */
-  part(m,blk,.02,.022,.03,0,.075,-.62);part(m,pink,.008,.03,.008,0,.097,-.62);   /* massa de mira */
-  tube(m,steel,.026,.64,0,.045,-.4);                             /* cano */
-  tube(m,blk,.023,.5,0,-.008,-.42);                              /* tubo do carregador */
-  tube(m,pink,.026,.025,0,-.008,-.66);                           /* tampa rosa do tubo */
-  tube(m,gry,.034,.1,0,.045,-.74);                               /* freio de boca */
-  tube(m,pink,.037,.016,0,.045,-.695);tube(m,pink,.037,.016,0,.045,-.79);
-  [-.755,-.73,-.705].forEach(z=>{part(m,dark,.074,.011,.011,0,.045,z);});   /* furos do freio */
-  part(m,pink,.088,.01,.05,0,.015,.04);                          /* detalhe rosa na janela de ejeção */
+  /* ESPINGARDA DE COMBATE: receptor blindado, canos sobrepostos, coifa com respiros que brilham com o calor,
+     freio de boca com dentes, porta-cartuchos lateral que mostra a munição e cravos punk na coronha */
+  const glow=new THREE.MeshBasicMaterial({color:0x5a1035}), brake=phong(0x2e3036,50,0x6a6f78), sight=new THREE.MeshBasicMaterial({color:0xff3fa4});
+  const cone=new THREE.ConeGeometry(1,1,4);
+  const spike=(x,y,z,s,rx,rz=0)=>{const o=new THREE.Mesh(cone,steel);o.scale.set(s,s*2.6,s);o.position.set(x,y,z);o.rotation.set(rx,0,rz);m.add(o);return o;};
+  /* receptor */
+  sideBox(.1,.14,.34,0,-.002,.03,panel(1));
+  part(m,blk,.112,.026,.3,0,.078,.03);part(m,pink,.114,.006,.3,0,.064,.03);       /* blindagem do topo com friso rosa */
+  part(m,blk,.106,.022,.36,0,-.074,.02);                                           /* base do receptor */
+  [-.09,.0,.12].forEach(z=>[-.052,.052].forEach(x=>part(m,steel,.006,.014,.014,x,.045,z)));   /* rebites */
+  part(m,dark,.004,.034,.08,.052,.015,.05);part(m,pink,.006,.044,.09,.051,.015,.05);  /* janela de ejeção */
+  part(m,blk,.036,.014,.3,0,.098,.03);                                             /* trilho */
+  part(m,pink,.008,.034,.014,.013,.12,.14);part(m,pink,.008,.034,.014,-.013,.12,.14);part(m,pink,.034,.01,.014,0,.138,.14);  /* alça de mira */
+  /* canos sobrepostos */
+  tube(m,steel,.03,.62,0,.05,-.42);tube(m,steel,.026,.6,0,-.012,-.42);
+  /* coifa sobre o cano de cima, com respiros que esquentam */
+  part(m,blk,.012,.085,.42,.05,.056,-.39);part(m,blk,.012,.085,.42,-.05,.056,-.39);part(m,blk,.112,.014,.42,0,.104,-.39);
+  for(let k=0;k<6;k++)part(m,glow,.114,.024,.032,0,.056,-.235-k*.062);
+  part(m,blk,.024,.03,.03,0,.124,-.58);part(m,sight,.008,.034,.008,0,.15,-.58);  /* massa de mira rosa que brilha */
+  /* freio de boca com dentes */
+  part(m,brake,.124,.134,.1,0,.03,-.665);part(m,pink,.128,.138,.014,0,.03,-.61);
+  [-.69,-.665,-.64].forEach(z=>part(m,dark,.126,.05,.012,0,.06,z));
+  tube(m,dark,.022,.012,0,.05,-.712);tube(m,dark,.018,.012,0,-.012,-.712);
+  [[.045,.085],[-.045,.085],[.045,-.025],[-.045,-.025]].forEach(([x,y])=>spike(x,y,-.73,.012,-Math.PI/2));
+  /* porta-cartuchos lateral: um cartucho some a cada tiro */
+  part(m,blk,.01,.07,.2,-.056,-.004,.04);
+  const saddle=[];
+  for(let k=0;k<6;k++){const c=new THREE.Group();c.position.set(-.068,.0,-.045+k*.034);m.add(c);
+    const h=new THREE.Mesh(shellHullGeo,hot);h.scale.set(.012,.05,.012);c.add(h);
+    const b=new THREE.Mesh(shellHullGeo,shellBaseMat);b.scale.set(.0128,.014,.0128);b.position.y=-.03;c.add(b);saddle.push(c);}
   /* punho de pistola e guarda-mato */
-  part(m,blk,.05,.15,.06,0,-.13,.14,-.32);part(m,pink,.052,.15,.012,0,-.13,.168,-.32);
-  part(m,blk,.014,.012,.11,0,-.07,.06);part(m,blk,.014,.055,.012,0,-.045,.005);
+  part(m,blk,.056,.16,.066,0,-.135,.14,-.32);part(m,pink,.058,.16,.012,0,-.135,.17,-.32);
+  part(m,blk,.016,.014,.12,0,-.075,.06);part(m,blk,.016,.06,.014,0,-.05,.0);
   const trg=part(m,steel,.012,.045,.012,0,-.06,.035,.3);          /* gatilho */
-  /* coronha */
-  part(m,blk,.06,.1,.12,0,-.015,.2);
-  sideBox(.075,.15,.3,0,-.035,.37,panel(0));
-  part(m,pink,.08,.17,.024,0,-.035,.53);
-  part(m,steel,.01,.03,.02,0,-.1,.5);                            /* olhal de tira */
+  /* coronha com cravos */
+  part(m,blk,.066,.11,.12,0,-.015,.2);
+  sideBox(.08,.155,.3,0,-.035,.37,panel(0));
+  part(m,pink,.088,.18,.03,0,-.035,.535);
+  [.29,.36,.43].forEach(z=>spike(0,.06,z,.009,0));
+  part(m,steel,.01,.03,.02,0,-.105,.5);
   /* alavanca de manejo rosa que acompanha o pump */
-  const hammer=new THREE.Group();hammer.position.set(.05,.015,-.02);m.add(hammer);
-  part(hammer,pink,.016,.018,.05,0,0,0);part(hammer,pink,.02,.02,.016,.008,0,.02);
-  /* forend ventilado que desliza no pump */
+  const hammer=new THREE.Group();hammer.position.set(.056,.015,-.02);m.add(hammer);
+  part(hammer,pink,.018,.02,.055,0,0,0);part(hammer,pink,.024,.024,.018,.01,0,.022);
+  /* forend grosso que desliza no pump */
   const pump=new THREE.Group();pump.position.z=-.36;m.add(pump);
-  part(pump,blk,.085,.075,.2,0,-.022,0);
-  for(let k=0;k<7;k++)part(pump,pink,.0875,.04,.009,0,-.022,-.085+k*.028);   /* aberturas rosa */
-  part(pump,pink,.07,.03,.06,0,-.07,.1);                         /* cunha rosa */
-  part(pump,steel,.092,.085,.012,0,-.022,-.104);                 /* anel dianteiro */
+  part(pump,blk,.1,.08,.22,0,-.026,0);
+  for(let k=0;k<7;k++)part(pump,pink,.102,.044,.01,0,-.026,-.09+k*.03);
+  part(pump,pink,.08,.032,.06,0,-.076,.1);
+  part(pump,steel,.106,.09,.014,0,-.026,-.112);part(pump,steel,.106,.09,.014,0,-.026,.112);
   const rh=shotHand(1,false);rh.position.set(0,-.13,.14);m.add(rh);
   const lh=new THREE.Group();pump.add(lh);const lhand=shotHand(-1,true);lhand.position.set(0,-.12,0);lh.add(lhand);
-  const fl=makeFlash(m,[0,.045,-.83],1);
-  return {g,m,pump,lh,rh,hammer,trg,...fl,side:1,active:false,ammo:0,cool:0,kick:0,t:0,fs:1,pump_t:0,ejected:1,reloading:false,rt:0,rp:0};
+  const fl=makeFlash(m,[0,.05,-.79],1.3);
+  return {g,m,pump,lh,rh,hammer,trg,glow,saddle,heat:0,...fl,side:1,active:false,ammo:0,cool:0,kick:0,t:0,fs:1,pump_t:0,ejected:1,reloading:false,rt:0,rp:0};
 })();
 sg.pumpT=0;
 
@@ -603,7 +624,6 @@ function eject(gun){
   shells.push({m,vx:gun.side*rnd(.5,.9),vy:rnd(.6,1),vz:rnd(-.1,.25),t:.45});
 }
 /* cartucho grosso da espingarda: casco rosa com base de metal, sai girando forte com um sopro de fumaça */
-const shellHullGeo=new THREE.CylinderGeometry(1,1,1,10), shellBaseMat=phong(0x2a2c30,70,0x8a8f99);
 let puffs=[];
 function ejectShell(gun){
   const m=new THREE.Group();
@@ -687,9 +707,11 @@ function animateSg(dt,now,speed,step,lift){
   sg.rp+=((sg.reloading?1:0)-sg.rp)*Math.min(1,dt*8);
   const cyc=sg.reloading?Math.max(0,1-sg.rt/.38):0, tap=sg.reloading?Math.sin(Math.min(1,cyc)*Math.PI):0;
   const kick=sg.kick*sg.kick, breathe=Math.sin(now*1.7)*.005, bobY=-Math.abs(Math.sin(step*.5))*.02*speed, bobX=Math.sin(step*.5)*.01*speed;
-  sg.g.scale.setScalar(.8);
-  sg.g.position.set(.17+player.roll*1.5+swayX*.5+bobX,-.27+breathe+bobY-swayY*.5+player.dip*.3-lift-draw*.35-sg.rp*.035-dashPose*.04,-.52+kick*.14+dashPose*.1);
-  sg.g.rotation.set(kick*.3-swayY+draw*-1.3+sg.rp*.5+dashPose*.3,.1+swayX+sg.rp*.12,-sg.rp*.3);
+  sg.g.scale.setScalar(.85);
+  sg.heat=Math.max(0,sg.heat-dt*.4);const hc=Math.min(1,sg.heat);sg.glow.color.setRGB(.35+.65*hc,.06+.62*hc*hc,.2+.62*hc);
+  sg.saddle.forEach((c,k)=>c.visible=k<sg.ammo);
+  sg.g.position.set(.17+player.roll*1.5+swayX*.5+bobX,-.27+breathe+bobY-swayY*.5+player.dip*.3-lift-draw*.35-sg.rp*.035-dashPose*.04,-.52+kick*.22+dashPose*.1);
+  sg.g.rotation.set(kick*.55-swayY+draw*-1.3+sg.rp*.5+dashPose*.3,.1+swayX+sg.rp*.12+kick*.06,-sg.rp*.3-kick*.16);
   sg.pump.position.z=-.36+slide*.17;
   /* o cão cai no tiro e é armado de novo logo depois */
   sg.hammer.position.z=-.02+slide*.17;
@@ -704,7 +726,7 @@ function animateSg(dt,now,speed,step,lift){
 function resetGuns(){
   guns.forEach(g=>{g.ammo=MAG;g.reload=g.cool=g.kick=g.t=g.pull=0;});
   shells.forEach(c=>camera.remove(c.m));shells=[];puffs.forEach(c=>camera.remove(c.m));puffs=[];draw=1;
-  weapon=0;pending=null;charge=0;Object.assign(sg,{active:false,spent:0,ammo:0,cool:0,kick:0,t:0,pumpT:0,ejected:1,reloading:false,rt:0,rp:0});setWeaponVisible();
+  weapon=0;pending=null;charge=0;Object.assign(sg,{heat:0,active:false,spent:0,ammo:0,cool:0,kick:0,t:0,pumpT:0,ejected:1,reloading:false,rt:0,rp:0});setWeaponVisible();
 }
 
 /* tinta */
@@ -916,7 +938,7 @@ function onKill(e,head,pts){
   if(head)S.heads++;
   /* metas que dobram a cada vez: 5, 10, 20, 40... headshots e 25, 50, 100, 200... eliminações */
   if(head&&S.heads>=S.nextHead){pop('ok','Mira calibrada',S.heads+' headshots acertados.\nA cabeça é o ponto fraco.',['OK'],'xp',5);S.nextHead*=2;}
-  else if(S.kills>=S.nextKill){pop('ok','Conquista desbloqueada',S.kills+' robôs eliminados.\nParabéns!',['OK'],'xp',5);S.nextKill*=2;}
+  else if(S.kills>=S.nextKill){pop('ok','Conquista desbloqueada',S.kills+' invocações estouradas.\nAz\'kharoth sentiu essa.',['OK'],'xp',5);S.nextKill*=2;}
   const dist=Math.hypot(e.x-player.x,e.z-player.z),close=Math.max(0,1-dist/9);
   for(let i=0;i<1+Math.round(close*3)+(head?1:0);i++)stain(rnd(.022,.042)+close*.035);
   $('kill').textContent='+'+pts+(head?' · na cabeça':'');
@@ -968,8 +990,14 @@ function shootgun(){
   sg.reloading=false;sg.ammo--;sg.cool=.6;sg.kick=1;sg.pumpT=.001;sg.pumpS=0;sg.ejected=0;sg.t=.07;
   sg.fs=rnd(2.3,3);sg.flash.rotation.z=rnd(0,6.3);sg.star.rotation.z=rnd(0,6.3);
   if(!play('tiro',.55,.5))beep(110,.2,'sawtooth',.2,35);
-  beep(70,.25,'sine',.3,30);play('explosao',.28,1.7,.05);
-  pitch=Math.min(1.4,pitch+.055);if(!calm){S.shake=Math.max(S.shake,.95);S.punch=1;}
+  beep(70,.25,'sine',.3,30);beep(40,.45,'sine',.38,22);play('explosao',.34,1.4,.05);
+  sg.heat=Math.min(1.3,sg.heat+.45);
+  { /* fumaça saindo do freio de boca */
+    const v=new THREE.Vector3(0,.05,-.76);sg.m.updateMatrixWorld(true);sg.m.localToWorld(v);camera.worldToLocal(v);
+    for(let k=0;k<6;k++){const pm=new THREE.Mesh(flashGeo,new THREE.MeshBasicMaterial({color:0xb0a8b8,transparent:true,opacity:.5,depthWrite:false}));
+      pm.position.copy(v);pm.scale.setScalar(rnd(.6,1.1));camera.add(pm);puffs.push({m:pm,t:.7,vx:rnd(-.15,.15),vy:rnd(.1,.35),vz:rnd(-.6,-.2)});}
+  }
+  pitch=Math.min(1.4,pitch+.075);if(!calm){S.shake=Math.max(S.shake,.95);S.punch=1;}
   camera.updateMatrixWorld(true);enemies.forEach(e=>e.g.updateMatrixWorld(true));
   const targets=walls.concat(enemies.flatMap(e=>e.parts)), hit=new Set();let any=false;
   for(let k=0;k<SG_PELLETS;k++){
@@ -987,7 +1015,8 @@ function shootgun(){
       if(Math.random()>power)continue;
       any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;
       for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,3.4,rnd(.03,.06));
-      if(e.hp<=0){explode(e);scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=head?150:100;S.score+=pts;onKill(e,head,pts);hit.delete(e);}
+      if(e.hp<=0){explode(e);for(let i=0;i<12;i++)drop(e.x,rnd(.6,1.6),e.z,5.5,rnd(.04,.09));   /* a espingarda estoura de verdade */
+        scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=head?150:100;S.score+=pts;onKill(e,head,pts);hit.delete(e);}
       if(pierced>=3)break;
     }
   }
@@ -1093,12 +1122,12 @@ $('optBtn').addEventListener('click',()=>showPane($('opts').hidden?'opts':null))
 $('ctlBtn').addEventListener('click',()=>showPane($('ctl').hidden?'ctl':null));
 $('back').addEventListener('click',()=>{const was=$('opts').hidden?'ctlBtn':'optBtn';showPane(null);$(was).focus();});
 $('home').addEventListener('click',()=>{state='menu';reset();showPane(null);
-  menu('Operação Galpão','Robôs invadiram o galpão. Sobreviva ao maior número de ondas que conseguir.','Jogar',false);});
+  menu('Território: o galpão',"Az'kharoth afogou o mundo em tinta e encheu tudo de invocações. Mira não quer salvar ninguém. Ela só quer estourar todas.",'Jogar',false);});
 addEventListener('keydown',e=>{if(e.code==='Escape'&&state!=='play'&&!$('panel').hidden)showPane(null);});
 function clearInput(){for(const k in keys)keys[k]=false;firing[0]=firing[1]=false;drag=null;endStick();}
-function pause(){state='pause';clearInput();if(locked())document.exitPointerLock();menu('Jogo pausado','Respire. Os robôs esperam.','Continuar',true);}
+function pause(){state='pause';clearInput();if(locked())document.exitPointerLock();menu('Jogo pausado','As invocações esperam. Mira odeia esperar.','Continuar',true);}
 function over(){state='over';clearFx();clearInput();if(locked())document.exitPointerLock();
-  menu('Você caiu',`Chegou à onda ${S.wave} com ${S.score} pontos.`,'Jogar de novo',true);beep(200,.8,'sawtooth',.15,30);}
+  menu('Mira caiu',`Onda ${S.wave}, ${S.score} pontos. Az\'kharoth ainda está de pé.`,'Jogar de novo',true);beep(200,.8,'sawtooth',.15,30);}
 function start(){
   try{initAudio();}catch(e){}
   if(state==='menu'||state==='over')reset();
