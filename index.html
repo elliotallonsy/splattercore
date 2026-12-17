@@ -1006,40 +1006,61 @@ function buildInk(){
     cyl(el,mats.dark,.05,.042,.3,0,-.15,0);
     cyl(el,mats.mid,.095,.095,.11,0,-.08,0);cyl(el,mats.pink,.098,.098,.018,0,-.035,0);
     const hand=grp(el,0,-.31,0);
-    bx(hand,mats.dark,.085,.09,.04,0,-.04,0);
-    const claws=[-.03,-.01,.01,.03].map((fx,k)=>{const f=grp(hand,fx,-.085,0);
-      cyl(f,mats.dark,.011,.009,.09,0,-.045,0);
-      const tip=grp(f,0,-.09,0);tip.rotation.x=.5;cyl(tip,mats.dark,.009,.002,.09-(k===0?.02:0),0,-.04,0);
-      f.rotation.x=.35;return f;});
-    const th=grp(hand,sd*-.045,-.04,.015);th.rotation.z=sd*.7;cyl(th,mats.dark,.011,.003,.08,0,-.04,0);
+    bx(hand,mats.dark,.13,.13,.055,0,-.06,0);sph(hand,mats.dark,.07,.05,.035,0,-.01,0);   /* mão grande */
+    const claws=[-.047,-.016,.016,.047].map((fx,k)=>{const f=grp(hand,fx,-.12,0);
+      cyl(f,mats.dark,.018,.015,.13,0,-.065,0);sph(f,mats.dark,.017,.017,.017,0,-.13,0);
+      const tip=grp(f,0,-.13,0);tip.rotation.x=.5;cyl(tip,mats.dark,.015,.002,.15-(k===0||k===3?.03:0),0,-.07,0);
+      f.rotation.x=.35;f.userData.tip=tip;return f;});
+    const th=grp(hand,sd*-.07,-.05,.02);th.rotation.z=sd*.8;cyl(th,mats.dark,.018,.003,.13,0,-.065,0);
     return {sh,el,hand,claws};
   });
   rig.tent=[];
   return {g,parts,rig,mats};
 }
 function animInk(e,dt,d){
-  const R=e.rig,ph=e.t*7,moving=d>1.2&&e.rise>=1,w=moving?1:.15;
-  /* andar cambaleante */
-  R.legs.forEach((l,k)=>{const s=Math.sin(ph+k*Math.PI);l.hip.rotation.x=s*.55*w;l.knee.rotation.x=(.15+Math.max(0,-s)*.9)*w+.05;});
-  R.body.rotation.z=Math.sin(ph)*.06*w;
-  R.chest.rotation.x=.22+Math.sin(ph*2)*.03;
-  /* braços esticados para a frente, garras se mexendo; no ataque dão um bote */
-  const lunge=e.attack>.55?Math.sin((e.attack-.55)/.35*Math.PI):0;
-  R.arms.forEach((a,k)=>{const s=Math.sin(ph+k*Math.PI+1);
-    a.sh.rotation.x=-1.3-lunge*.45+s*.16*w;a.sh.rotation.z=(k?-1:1)*(.12+lunge*.15);
-    a.el.rotation.x=-.35+Math.sin(e.t*3+k)*.1;
-    a.claws.forEach((c,i)=>c.rotation.x=.35+Math.sin(e.t*9+i+k*2)*.25+lunge*.4);});
-  /* cabeça inclinada que dá espasmos de vez em quando */
-  e.tw-=dt;if(e.tw<=0){e.tw=rnd(1.2,3.5);e.twAng=rnd(-.7,.7);}
-  const target=e.tw>e.tw-.2&&e.tw<.25?e.twAng:Math.sin(e.t*1.3)*.25;
-  R.head.rotation.z+=(target-R.head.rotation.z)*Math.min(1,dt*(e.tw<.25?30:4));
-  R.head.rotation.x=-.25+Math.sin(e.t*2.1)*.05;
-  /* leva o tranco quando toma tiro */
-  const hk=Math.max(0,e.flash)/.1;R.head.rotation.x-=hk*.7;R.chest.rotation.x-=hk*.35;
-  R.halo.scale.setScalar(.36+Math.sin(e.t*4)*.05+hk*.35);
-  R.drips.forEach((d,i)=>{const k=.6+((e.t*.7+i*.37)%1)*.9;d.scale.set(1,k,1);});
-  /* pingando tinta de vez em quando */
-  if(e.rise>=1&&Math.random()<dt*.5)drop(e.x+rnd(-.2,.2),e.y+rnd(.6,1.3),e.z+rnd(-.2,.2),.4,rnd(.025,.045));
+  const R=e.rig,moving=d>1.2&&e.rise>=1;
+  e.mv+=((moving?1:0)-e.mv)*Math.min(1,dt*6);                 /* mistura suave entre parada e andando */
+  const w=e.mv,ph=e.ph,rs=e.rise;
+  /* pernas: passada larga com joelho dobrando bem */
+  R.legs.forEach((l,k)=>{const sk=Math.sin(ph+k*Math.PI);
+    l.hip.rotation.x=sk*.7*w+(1-w)*.05;
+    l.knee.rotation.x=(.22+Math.max(0,-sk)*1.15)*w+(1-w)*.14;
+    l.hip.rotation.z=(k?-1:1)*(.04+.04*w);});
+  /* quadril balança, tronco torce ao contrário, corpo inclinado como predador */
+  R.body.rotation.z=Math.sin(ph)*.1*w+Math.sin(e.t*1.3)*.03*(1-w);
+  R.body.rotation.y=Math.sin(ph)*.14*w;
+  R.chest.rotation.y=-Math.sin(ph)*.3*w+Math.sin(e.t*.9)*.12*(1-w);
+  R.chest.rotation.x=.22+.2*w*e.lurch+Math.sin(ph*2)*.06*w+Math.sin(e.t*1.6)*.05;
+  R.chest.rotation.z=Math.sin(ph+.5)*.07*w+Math.sin(e.t*1.1)*.06*(1-w);
+  /* braços: esticados e balançando; ao chegar perto erguem as garras e no ataque rasgam para baixo */
+  const near=Math.max(0,Math.min(1,(2.8-d)/1.4))*(rs>=1?1:0);
+  const swipe=e.attack>.58?Math.sin((e.attack-.58)/.32*Math.PI):0;
+  R.arms.forEach((a,k)=>{const sd=k?1:-1,sk=Math.sin(ph+k*Math.PI+.4),sw=k?swipe:Math.max(0,swipe-.15);
+    let sx=-1.2+sk*.28*w-near*1.15+sw*(near*1.15+.95);
+    if(rs<1)sx=-2.9+rs*1.7;                                      /* saindo da poça com os braços para cima */
+    a.sh.rotation.x=sx;
+    a.sh.rotation.z=sd*(.16+near*.3-sw*.35)+Math.sin(e.t*2+k)*.04;
+    a.sh.rotation.y=sd*sk*.15*w;
+    a.el.rotation.x=-.45-near*.55+sw*.75+Math.sin(e.t*3.1+k)*.12;
+    a.hand.rotation.x=Math.sin(e.t*2.3+k)*.22-near*.25+sw*.3;
+    a.claws.forEach((c,i)=>{const open=near*(1-sw)+(rs<1?1:0);
+      c.rotation.x=.4+Math.sin(e.t*8+i*.9+k*2)*.22-open*.55+sw*.7;
+      c.userData.tip.rotation.x=.45+Math.sin(e.t*8+i+k)*.15-open*.3+sw*.6;});});
+  /* cabeça: atrasa no balanço, inclina e dá espasmos */
+  e.tw-=dt;if(e.tw<=0){e.tw=rnd(1,3.2);e.twAng=rnd(-.8,.8);}
+  const twitch=e.tw<.22;
+  const tz=twitch?e.twAng:Math.sin(e.t*1.3)*.28;
+  R.head.rotation.z+=(tz-R.head.rotation.z)*Math.min(1,dt*(twitch?32:4));
+  R.head.rotation.x=-.2-Math.sin(ph*2-.6)*.12*w+(rs<1?(1-rs)*.6:0)+near*.15;
+  R.head.rotation.y=Math.sin(e.t*.8)*.15*(1-w);
+  /* tranco ao tomar tiro */
+  const hk=Math.max(0,e.flash)/.1;R.head.rotation.x-=hk*.75;R.chest.rotation.x-=hk*.4;R.body.rotation.y+=hk*e.hitSide*.3;
+  /* tremida de "glitch" de vez em quando */
+  e.jit-=dt;if(e.jit<-rnd(1.5,4))e.jit=.08;
+  R.body.position.x=e.jit>0?rnd(-.05,.05):0;
+  R.halo.scale.setScalar(.36+Math.sin(e.t*4)*.05+hk*.35+near*.08);
+  R.drips.forEach((dp,i)=>{const k=.6+((e.t*.7+i*.37)%1)*.9;dp.scale.set(1,k,1);});
+  if(rs>=1&&Math.random()<dt*.5)drop(e.x+rnd(-.2,.2),e.y+rnd(.6,1.3),e.z+rnd(-.2,.2),.4,rnd(.025,.045));
 }
 function spawn(){
   let x,z,n=0;
@@ -1051,7 +1072,7 @@ function spawn(){
   for(let i=0;i<14;i++)drop(x+rnd(-.3,.3),.15,z+rnd(-.3,.3),rnd(2.5,4.5),rnd(.03,.07));   /* jato de tinta */
   if(Math.hypot(x-player.x,z-player.z)<22)beep(rnd(70,95),.45,'sawtooth',.045,35);
   const big=S.wave>=2&&Math.random()<.15,sz=big?1.35:1;   /* brutamontes: maiores, mais lentos, mais vida e batem mais forte */
-  const e={g,parts,rig,mats,big,sz,x,z,y:0,vy:0,hp:big?12:5,rise:0,speed:(2.2+Math.min(S.wave*.22,2.4)+Math.random()*.5)*(big?.72:1),attack:0,detour:0,side:1,flash:0,t:Math.random()*9,tw:0};
+  const e={g,parts,rig,mats,big,sz,x,z,y:0,vy:0,hp:big?12:5,rise:0,mv:0,ph:Math.random()*6,gait:rnd(.85,1.2),lurch:rnd(.4,1),jit:0,hitSide:1,twAng:0,speed:(2.2+Math.min(S.wave*.22,2.4)+Math.random()*.5)*(big?.72:1),attack:0,detour:0,side:1,flash:0,t:Math.random()*9,tw:0};
   parts.forEach(p=>{p.userData={e,head:!!p.userData.head};});
   enemies.push(e);
 }
@@ -1160,7 +1181,7 @@ function shootgun(){
       seen.add(e);
       const power=[1,.75,.5][pierced++]*Math.max(0,1-(h.distance-8)/14);   /* e perde força com a distância */
       if(Math.random()>power)continue;
-      any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;
+      any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;e.hitSide=Math.random()<.5?-1:1;
       for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,3.4,rnd(.03,.06));
       if(e.hp<=0){explode(e);for(let i=0;i<12;i++)drop(e.x,rnd(.6,1.6),e.z,5.5,rnd(.04,.09));   /* a espingarda estoura de verdade */
         scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=(head?150:100)*(e.big?2:1);S.score+=pts;onKill(e,head,pts);hit.delete(e);kills++;}
@@ -1192,7 +1213,7 @@ function shoot(i){
   const h=ray.intersectObjects(walls.concat(enemies.flatMap(e=>e.parts)))[0];
   if(h&&h.object.userData.e){
     const {e,head}=h.object.userData;
-    e.hp-=head?2:1;for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,2.5,rnd(.025,.05));e.flash=.1;S.hit=.15;play('respingo',.12,rnd(1.3,1.6),.12);beep(head?1400:900,.07,'square',.06);
+    e.hp-=head?2:1;for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,2.5,rnd(.025,.05));e.flash=.1;e.hitSide=Math.random()<.5?-1:1;S.hit=.15;play('respingo',.12,rnd(1.3,1.6),.12);beep(head?1400:900,.07,'square',.06);
     if(e.hp<=0){explode(e);scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=(head?150:100)*(e.big?2:1);S.score+=pts;onKill(e,head,pts);}
   }
   if(gun.ammo===0)reload(i);
@@ -1375,7 +1396,8 @@ function update(dt){
     for(const o of enemies){if(o===e)continue;const ax=e.x-o.x,az=e.z-o.z,q=Math.hypot(ax,az);
       if(q<.9&&q>.001)move(e,ax/q*(.9-q)*.5,az/q*(.9-q)*.5,.45);}
     e.rise=Math.min(1,e.rise+dt*1.4);const rs=smooth(e.rise);
-    e.g.position.set(e.x,e.y-(1-rs)*2+Math.abs(Math.sin(e.t*7))*.05,e.z);
+    e.ph+=dt*e.speed*2.9*e.gait*(e.mv>.05?1:0);   /* passada acompanha a velocidade */
+    e.g.position.set(e.x,e.y-(1-rs)*2+Math.abs(Math.sin(e.ph))*.07*e.mv,e.z);
     e.g.scale.set((1+(1-rs)*.3)*e.sz,(.4+rs*.6)*e.sz,(1+(1-rs)*.3)*e.sz);
     e.g.rotation.y=Math.atan2(dx,dz);
     animInk(e,dt,d);
