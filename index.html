@@ -400,20 +400,47 @@ const xMuralTex=canvasTex(512,512,(x,w,h)=>{x.clearRect(0,0,w,h);x.strokeStyle='
   x.lineWidth=10;x.strokeStyle='rgba(255,63,164,.6)';x.beginPath();x.arc(256,256,215,0,7);x.stroke();});
 function mural(x,y,z,ry,size){const m=new THREE.Mesh(planeG,new THREE.MeshBasicMaterial({map:xMuralTex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3}));
   m.position.set(x,y,z);m.rotation.y=ry;m.scale.setScalar(size);G.add(m);}
-function shaft(x,z,h,r){const m=mk(new THREE.ConeGeometry(r,h,20,1,true),M.shaft,x,9.9-h/2,z,1,1,1,false);return m;}
+function shaft(x,z,h,r){const m=mk(new THREE.ConeGeometry(r,h,20,1,true),M.shaft,x,9.95-h/2,z,1,1,1,false);return m;}
 
 /* tentáculo gigante: corrente de segmentos que afinam, com ventosas; ondula devagar e sangra tinta quando leva tiro */
+/* TENTÁCULO: base vinho-escuro que clareia até a ponta rosa, duas fileiras de ventosas com aro,
+   ponta que enrola; ondula em duas frequências, "respira" e dá espasmos */
+const tentBase=new THREE.Color(0x7a1250),tentTip=new THREE.Color(0xff6ab8);
+const ringG=new THREE.TorusGeometry(1,.22,8,16),discG=new THREE.SphereGeometry(1,12,6);
+const suckRim=ph({color:0xffc4e2,shininess:70,specular:0x664455}),suckIn=ph({color:0xb03a7c,shininess:120,specular:0xffd0e8});
+function sucker(parent,px,py,pz,s,ry){const g=new THREE.Group();g.position.set(px,py,pz);g.rotation.y=ry;parent.add(g);
+  const a=new THREE.Mesh(ringG,suckRim);a.scale.set(s,s,s*.8);g.add(a);const b=new THREE.Mesh(discG,suckIn);b.scale.set(s*.8,s*.8,s*.25);b.position.z=-s*.05;g.add(b);return g;}
 function tentacle(x,y,z,rx,rz,n,r0,len,curl,bg){
   const root=new THREE.Group();root.position.set(x,y,z);root.rotation.set(rx,0,rz);G.add(root);
-  const tm=M.tent.clone(),T={root,segs:[],curl,ph:R()*6,hurt:0,wounds:[],mat:tm};
+  const N=Math.round(n*1.45)+3,ln=len*n/(N-3),T={root,segs:[],curl,ph:R()*6,hurt:0,wounds:[],mats:[],tw:0,twA:0};
   let parent=root,r=r0;
-  for(let i=0;i<n;i++){const sg=new THREE.Group();sg.position.y=i?len:0;parent.add(sg);
-    const r2=r*.86,m=new THREE.Mesh(cyl(r2,r,14),tm);m.scale.y=len*1.04;m.position.y=len/2;sg.add(m);m.userData.tent=T;if(!bg)walls.push(m);
+  for(let i=0;i<N;i++){const u=i/(N-1),tm=M.tent.clone();tm.color.copy(tentBase).lerp(tentTip,u);T.mats.push(tm);
+    const sg=new THREE.Group();sg.position.y=i?ln:0;parent.add(sg);
+    const r2=Math.max(.03,r*(i>=N-3?.7:.9)),m=new THREE.Mesh(cyl(r2,r,16),tm);m.scale.y=ln*1.06;m.position.y=ln/2;sg.add(m);m.userData.tent=T;if(!bg)walls.push(m);
     const j=new THREE.Mesh(sphG,tm);j.scale.setScalar(r);sg.add(j);j.userData.tent=T;if(!bg)walls.push(j);
-    if(i%2===0&&r>.1){const su=new THREE.Mesh(sphG,M.suck);su.scale.set(r*.55,r*.5,r*.18);su.position.set(0,len/2,r*.9);sg.add(su);}
-    T.segs.push(sg);parent=sg;r=r2;}
-  const tip=new THREE.Mesh(new THREE.ConeGeometry(r,len*1.4,12),tm);tip.position.y=len*1.4/2+len*.2;parent.add(tip);tip.userData.tent=T;if(!bg)walls.push(tip);
-  if(!bg)goo(x,z,r0*2.4,r0*2.4,Math.max(0,y-.05),M.pinkGoo);
+    if(r>.07&&!bg)sucker(sg,(i%2?1:-1)*r*.42,ln/2,r*.86,r*.28,(i%2?1:-1)*.35);
+    if(r>.07&&bg)sucker(sg,0,ln/2,r*.9,r*.34,0);
+    sg.userData.extra=i>=N-3?1:0;T.segs.push(sg);parent=sg;r=r2;}
+  const tip=new THREE.Mesh(new THREE.ConeGeometry(r,ln*1.5,12),T.mats[N-1]);tip.position.y=ln*.75+ln*.1;parent.add(tip);tip.userData.tent=T;if(!bg)walls.push(tip);
+  if(!bg){goo(x,z,r0*2.6,r0*2.6,Math.max(0,y-.05),M.pinkGoo);goo(x+r0,z-r0*.6,r0*1.4,r0*1.1,Math.max(0,y-.04));}
+  tents.push(T);return T;
+}
+/* tentáculo inanimado que atravessa a sala fazendo curvas (tubo afinando ao longo de uma curva) */
+function archTentacle(pts,r0,r1){
+  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),S2=90,RD=14;
+  const geo=new THREE.TubeGeometry(curve,S2,1,RD,false),pos=geo.attributes.position,cols=new Float32Array(pos.count*3),v=new THREE.Vector3(),c=new THREE.Color();
+  for(let i=0;i<=S2;i++){const u=i/S2,cp=curve.getPointAt(u),rr=r0+(r1-r0)*Math.pow(u,.8);c.copy(tentBase).lerp(tentTip,u);
+    for(let j=0;j<=RD;j++){const k=i*(RD+1)+j;v.fromBufferAttribute(pos,k).sub(cp).multiplyScalar(rr).add(cp);pos.setXYZ(k,v.x,v.y,v.z);cols[k*3]=c.r;cols[k*3+1]=c.g;cols[k*3+2]=c.b;}}
+  geo.setAttribute('color',new THREE.BufferAttribute(cols,3));geo.computeVertexNormals();
+  const mat=ph({vertexColors:true,shininess:110,specular:0xffd0e8,emissive:0x2a0418});
+  const T={root:G,segs:[],curl:0,ph:0,hurt:0,wounds:[],mats:[mat],static:true};
+  const mesh=new THREE.Mesh(geo,mat);G.add(mesh);mesh.userData.tent=T;walls.push(mesh);
+  for(let k=1;k<26;k++){const u=k/27,i=Math.round(u*S2),cp=curve.getPointAt(u),rr=r0+(r1-r0)*Math.pow(u,.8),nrm=geo.normals[i];
+    for(const sd of [-1,1]){const dir=nrm.clone().applyAxisAngle(geo.tangents[i],sd*.45);const sp=cp.clone().addScaledVector(dir,rr*.9);
+      const g=sucker(G,sp.x,sp.y,sp.z,rr*.3,0);g.lookAt(sp.clone().add(dir));}}
+  const end=curve.getPointAt(1),tg=curve.getTangentAt(1),tip=new THREE.Mesh(new THREE.ConeGeometry(r1,r1*5,12),mat);
+  tip.position.copy(end).addScaledVector(tg,r1*2.4);tip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tg);G.add(tip);tip.userData.tent=T;walls.push(tip);
+  const st=curve.getPointAt(0);if(st.y<.6)goo(st.x,st.z,r0*2.6,r0*2.6,0,M.pinkGoo);if(end.y<.6)goo(end.x,end.z,r1*6,r1*6,0,M.pinkGoo);
   tents.push(T);return T;
 }
 
@@ -497,10 +524,13 @@ function roomShell(i){
     decal(sd*(W/2-.03),RR(1.4,2.6),zF-RR(4,L-4),-sd*Math.PI/2,RR(1.6,2.4));
   });
   /* treliças do telhado bem lá em cima e luminárias penduradas em cabos longos */
-  for(let z=zF-3;z>zB;z-=9){bx(M.metal,W+30,.7,.5,0,CEIL,z,false);bx(M.metal,W+30,.3,.3,0,CEIL-1.6,z,false);
-    [-7,7].forEach(x=>{bx(M.lamp,.2,.1,3,x,10,z-4.5,false);bx(M.dark,.025,CEIL-10,.025,x,10+(CEIL-10)/2,z-4.5,false);});}
-  shaft(-7,zc+L/4-4.5,9,2.2);shaft(7,zc-L/4,9,2.2);
-  bx(M.dark,.05,4,.05,RR(-8,8),CEIL-2,zF-RR(6,L-6),false);
+  const roof=mode!=='open',bw=roof?W:W+3,beams=[];
+  if(roof)tbx(M.dark,W+2,.5,L,0,CEIL+.25,zc,4,false);
+  for(let z=zF-4.5;z>zB+2;z-=9){beams.push(z);bx(M.metal,bw,.7,.5,0,CEIL-.35,z,false);bx(M.metal,bw,.3,.3,0,CEIL-2,z,false);
+    for(let k=-6;k<=6;k++)bx(M.metal,.12,1.4,.12,k*bw/13,CEIL-1.2,z,false);
+    if(!roof)[-1,1].forEach(sd=>{tbx(M.panel,.8,CEIL,.8,sd*(W/2+1.6),CEIL/2,z,2,false);});   /* colunas lá fora segurando a treliça */
+    [-7,7].forEach(x=>{bx(M.lamp,.2,.1,3,x,10,z,false);bx(M.metal,.5,.15,3.2,x,10.12,z,false);bx(M.dark,.025,CEIL-12.2,.025,x-1,10+(CEIL-12.2)/2,z,false);bx(M.dark,.025,CEIL-12.2,.025,x+1,10+(CEIL-12.2)/2,z,false);});}
+  shaft(-7,beams[1],9.6,2.2);shaft(7,beams[2]??beams[0],9.6,2.2);
   for(let k=0;k<3;k++){const x=RR(-10,10),z=zF-RR(4,L-4);bx(M.dark,2.2,.02,1.1,x,.035,z,false);if(k<2)vents.push({x,z,room:i,t:R()*3});}
   for(let k=0;k<(room.kind==='safe'?1:3);k++)decal(RR(-11,11),.02+k*.0012,zF-RR(3,L-3),0,RR(2,3.6),true);
   for(let k=0;k<(room.kind==='safe'?0:2);k++)goo(RR(-10,10),zF-RR(4,L-4),RR(.8,2.2),RR(.6,1.6));
@@ -612,23 +642,28 @@ function buildRoom(i){
     barrier(0,zc-1);barrier(-4,zc-9,2.4);barrier(5,zc+4,2.6,1);barrel(5,zc+9);barrel(-9,zc-5);
     container(-8,zc-12,M.contA,1);
     tentacle(-W/2+1.4,0,zc-3,-.15,-.5,13,.7,.8,.12);tentacle(7,0,zc+5,-.3,.45,11,.6,.75,.12);tentacle(W/2-2.2,0,zc-8,-.2,.55,12,.6,.75,.13);
+    archTentacle([[-W/2-.6,7.5,zc+5],[-9,9.5,zc+3],[-3,7.5,zc-1],[1.5,3,zc-5],[3.5,-.3,zc-7.5]],1,.22);
     room.lights=[[0,7,zc,0xff3fa4,1.5],[-8,5,zc-8,0xff5ab8,1.3],[8,8,zc+8,0xbfd8ff,1]];
   }else if(room.lay==='tanques'){
     tank(-7,zc+7);tank(7,zc+7);tank(-7,zc-7);tank(7,zc-7);tank(0,zc-13);
     barrier(0,zc,3);barrier(-3.5,zc+12,2.2);crate(3.5,zc+12,1.4);barrel(-2,zc+4);barrel(-1.2,zc+4.4);crate(9.5,zc,1.6);
     tentacle(W/2-2.2,0,zc+3,-.25,.55,13,.65,.8,.14);tentacle(-3,0,zc-2,-.2,-.4,10,.55,.72,.12);tentacle(-W/2+1.2,0,zc+12,-.1,-.6,11,.55,.72,.12);tentacle(-7,5.4,zc-7,-.4,-.3,9,.45,.7,.12);
+    archTentacle([[W/2+.6,9,zc+12],[10,11.5,zc+6],[5.5,12.5,zc],[7.6,8,zc-5],[7,5.6,zc-7]],.9,.25);
     room.lights=[[-7,3,zc+7,0xff4fb0,1.6],[7,3,zc-7,0xff4fb0,1.6],[0,8,zc,0xbfd8ff,1]];
   }else if(room.lay==='mezanino'){
     solidT(M.metal,8,2.64,14,9,zc-1,2);tbx(M.haz,8.04,.2,14.04,9,2.48,zc-1,1,false);bx(M.neon,.05,.05,14,4.98,2.66,zc-1,false);
     stairsUp(9,zc+6+11*.36,-1,2.6,11,.24);railing(5,zc-1,14,true,2.64);
     vat(-8,zc-7);vat(-8,zc+8,2,7);crate(-3,zc+9,1.4);crate(-1.6,zc+9,1.2);barrier(1,zc-11,2.6);barrel(-10,zc);crate(9,zc-4,1.3,1.3,2.64);
     tentacle(-8,8.6,zc-7,-.7,-.4,12,.6,.8,.12);tentacle(10,2.64,zc-6,-.2,.5,11,.5,.72,.12);tentacle(0,0,zc+5,-.25,.3,10,.5,.72,.12);
+    archTentacle([[-W/2-7,-.5,zc+12],[-W/2-2,8,zc+9],[-7,13,zc+5],[1,11,zc+1],[6,6,zc-2],[8.5,2.7,zc-4]],1.4,.3);
     room.lights=[[9,6,zc-1,0xff3fa4,1.4],[-8,5,zc-7,0xff5ab8,1.4],[0,8,zc+9,0xbfd8ff,1]];
   }else if(room.lay==='conteineres'){
     container(-7,zc+8,M.contA,0);container(-7,zc+8,M.contB,0,2.6);sol(-7,zc+8,2.6,6,99);container(6,zc+5,M.contB,0);container(-5,zc-6,M.contB,1);
     container(7.5,zc-9,M.contA,0);container(0,zc-14,M.contA,1);container(10.5,zc+11,M.contA,1);
     crate(0,zc+12,1.4);crate(2,zc-2,1.3);barrel(-1.5,zc-1.5);barrel(-1,zc-.7);barrier(0,zc+3,2.4);barrier(-10,zc-2,2.4,1);
     tentacle(-7,5.2,zc+8,-.3,.4,12,.6,.8,.14);tentacle(W/2-1.2,0,zc-2,-.2,.6,13,.65,.8,.12);tentacle(-W/2+1.2,0,zc-13,-.15,-.5,11,.55,.72,.12);
+    archTentacle([[-6.4,5.1,zc+10.2],[-3.5,9.5,zc+9],[1,9,zc+7],[5,5,zc+5.5],[6,2.7,zc+5]],.75,.2);
+    archTentacle([[-W/2-.6,10,zc-4],[-8,12,zc-7],[0,12.6,zc-10],[6,8,zc-11],[7.5,2.7,zc-9.5]],.85,.22);
     room.lights=[[0,7,zc+7,0xff3fa4,1.4],[0,7,zc-8,0xff5ab8,1.4],[-9,5,zc,0xbfd8ff,.9]];
   }else if(room.lay==='reator'){
     cy(M.vat,3.4,3.6,3,0,1.5,zc);cy(M.vat,3.4,3.4,3,0,8.5,zc);[1,3,7,9.5].forEach(y=>cy(M.metal,3.65,3.65,.25,0,y,zc,false));
@@ -639,6 +674,8 @@ function buildRoom(i){
     barrier(-4.5,zc+13,2.4);barrier(4.5,zc+13,2.4);crate(-11,zc,1.4);crate(11,zc-3,1.4);crate(11.05,zc-3.05,1.1,1.1,1.4);barrel(-3,zc-13);barrel(3.5,zc-12.6);
     tentacle(-5.6,0,zc+4.4,-.25,-.55,14,.8,.85,.14);tentacle(5.8,0,zc-4.6,-.3,.6,13,.7,.85,.14);tentacle(-1,0,zc+9,-.3,-.35,12,.65,.8,.13);
     tentacle(-W/2+1.2,0,zc-10,-.1,-.55,12,.6,.8,.12);tentacle(W/2-2.2,0,zc+11,-.4,.6,11,.55,.75,.12);
+    archTentacle([[0,10.4,zc],[4,14,zc-2],[9,11,zc-6],[11.5,4,zc-8.5],[12,-.3,zc-11]],1.1,.3);
+    archTentacle([[0,10.4,zc],[-5,13.5,zc+3],[-10,9,zc+6],[-11.5,3,zc+9],[-11,-.3,zc+12]],1.1,.3);
     room.lights=[[0,7,zc,0xff4fb0,2.1],[-8,6,zc+10,0xff3fa4,1.3],[8,6,zc-10,0xff3fa4,1.3]];
   }else{   /* sala segura */
     vending(-W/2+1.2,zc-3,Math.PI/2);vending(-W/2+1.2,zc-4.6,Math.PI/2);{const dm=machines[machines.length-1];dm.used=dm.dead=true;dm.screenMat.color.setHex(0x3a3340);}
@@ -1570,8 +1607,13 @@ function updateTents(dt,t){
   for(const T of tents){
     if(!T.root.parent.visible)continue;
     T.hurt=Math.max(0,T.hurt-dt*2.2);
-    T.segs.forEach((sg,i)=>{const a=T.ph+t*.9-i*.45;sg.rotation.x=T.curl+Math.sin(a)*.09+T.hurt*Math.sin(t*28+i)*.14;sg.rotation.z=Math.cos(a*.8)*.08;});
-    T.mat.emissive.setRGB(T.hurt*.45,0,T.hurt*.4);
+    if(!T.static){
+      T.tw-=dt;if(T.tw<=0){T.tw=rnd(2.5,6);T.twA=rnd(-.25,.25);}const tw=T.tw<.35?T.twA*Math.sin(T.tw/.35*Math.PI):0;
+      const breath=1+.35*Math.sin(t*.45+T.ph);
+      T.segs.forEach((sg,i)=>{const a=T.ph+t*.9-i*.42,ex=sg.userData.extra;
+        sg.rotation.x=T.curl*breath*(ex?3.2:1)+Math.sin(a)*.085+Math.sin(a*.37+i*.2)*.05+tw+T.hurt*Math.sin(t*28+i)*.14;
+        sg.rotation.z=Math.cos(a*.8)*.075+Math.sin(t*.3+T.ph+i*.1)*.03;});}
+    T.mats.forEach(m=>m.emissive.setRGB(.16+T.hurt*.5,.015,.09+T.hurt*.4));
     T.wounds=T.wounds.filter(w=>{w.t-=dt;w.d-=dt;if(w.d<=0){w.d=.07;drop(w.p.x,w.p.y,w.p.z,.5,rnd(.04,.07),inkPal);}return w.t>0;});
   }
 }
