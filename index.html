@@ -410,7 +410,8 @@ const hn=x=>{const s=Math.sin(x*127.1+311.7)*43758.5453;return s-Math.floor(s);}
 const n1=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return hn(i)*(1-u)+hn(i+1)*u;};
 const cTop=new THREE.Color(0x2e0620),cTopTip=new THREE.Color(0x7a1650),cBelly=new THREE.Color(0xff9ccb),cSpot=new THREE.Color(0x14020c);
 const suckRim=ph({color:0xffc8e4,shininess:80,specular:0x775566}),suckIn=ph({color:0x9a2a68,shininess:140,specular:0xffd0e8});
-const cupG=new THREE.CylinderGeometry(1,.8,.55,14,1,true),cupIn=new THREE.CircleGeometry(.82,14);
+const cupG=new THREE.CylinderGeometry(1,.8,.55,12,1,true).translate(0,.2,0),cupIn=new THREE.CircleGeometry(.82,12).rotateX(-Math.PI/2).translate(0,.05,0);
+const _m4=new THREE.Matrix4(),_q=new THREE.Quaternion(),_v=new THREE.Vector3(),_s=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0);
 const tentMat=()=>ph({vertexColors:true,shininess:120,specular:0xffd8ec,emissive:0x0d0108,side:THREE.DoubleSide});
 function curlTip(pts,size){   /* acrescenta uma ponta que enrola */
   const n=pts.length,e=pts[n-1],d=e.clone().sub(pts[n-2]).normalize(),ref=Math.abs(d.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0);
@@ -443,8 +444,10 @@ function placeTent(T,pts){   /* curva + referencial que acompanha o tentáculo, 
   for(let i=0;i<=S2;i++)for(let j=0;j<=RD;j++){const k=i*(RD+1)+j,a=T.A[k],b=T.B[k];
     pa[k*3]=C[i].x+N[i].x*a+Bn[i].x*b;pa[k*3+1]=C[i].y+N[i].y*a+Bn[i].y*b;pa[k*3+2]=C[i].z+N[i].z*a+Bn[i].z*b;}
   T.geo.attributes.position.needsUpdate=true;
-  for(const s of T.suck){const i=s.i,d=N[i].clone().multiplyScalar(Math.cos(s.th)).addScaledVector(Bn[i],Math.sin(s.th)),
-    off=s.rr*(Math.sin(s.th)<0?.68:1)*.96;s.g.position.copy(C[i]).addScaledVector(d,off);s.g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);}
+  T.suck.forEach((s,k)=>{const i=s.i,d=N[i].clone().multiplyScalar(Math.cos(s.th)).addScaledVector(Bn[i],Math.sin(s.th)),
+    off=s.rr*(Math.sin(s.th)<0?.68:1)*.96;_v.copy(C[i]).addScaledVector(d,off);_q.setFromUnitVectors(_up,d);_s.setScalar(s.sz);
+    _m4.compose(_v,_q,_s);T.rimIM.setMatrixAt(k,_m4);T.inIM.setMatrixAt(k,_m4);});
+  if(T.rimIM){T.rimIM.instanceMatrix.needsUpdate=true;T.inIM.instanceMatrix.needsUpdate=true;}
   T.C=C;
 }
 function organicTentacle(pts,r0,r1,animated,bg){
@@ -454,15 +457,15 @@ function organicTentacle(pts,r0,r1,animated,bg){
   const d0=pts[1].clone().sub(pts[0]).normalize();T.ref=Math.abs(d0.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
   buildTent(T,animated?56:80,14);
   const mat=tentMat();T.mats.push(mat);
-  const mesh=new THREE.Mesh(T.geo,mat);mesh.frustumCulled=false;G.add(mesh);mesh.userData.tent=T;if(!bg)walls.push(mesh);T.mesh=mesh;T.root=mesh;
+  const mesh=new THREE.Mesh(T.geo,mat);G.add(mesh);mesh.userData.tent=T;if(!bg)walls.push(mesh);T.mesh=mesh;T.root=mesh;
   /* ventosas: duas fileiras na barriga, densas e maiores perto da base */
   const S2=T.S2;let u=.03;
   while(u<.86){const i=Math.round(u*S2);let rr=r0+(r1-r0)*Math.pow(u,.75);if(u>.8)rr*=1-(u-.8)/.2*.82;
-    for(const sd of [-1,1]){const g=new THREE.Group(),sz=rr*(.3+.04*R());
-      const a=new THREE.Mesh(cupG,suckRim);a.scale.setScalar(sz);a.position.y=sz*.2;g.add(a);
-      const b=new THREE.Mesh(cupIn,suckIn);b.rotation.x=-Math.PI/2;b.scale.setScalar(sz);b.position.y=sz*.05;g.add(b);
-      G.add(g);T.suck.push({g,i:Math.min(S2,i+(sd>0?1:0)),th:-Math.PI/2+sd*.5,rr});}
+    for(const sd of [-1,1])T.suck.push({sz:rr*(.3+.04*R()),i:Math.min(S2,i+(sd>0?1:0)),th:-Math.PI/2+sd*.5,rr});
     u+=Math.max(.018,rr*.62/len);}
+  /* todas as ventosas de um tentáculo em 2 chamadas de desenho (instâncias) */
+  T.rimIM=new THREE.InstancedMesh(cupG,suckRim,T.suck.length);T.inIM=new THREE.InstancedMesh(cupIn,suckIn,T.suck.length);
+  T.rimIM.frustumCulled=T.inIM.frustumCulled=false;G.add(T.rimIM);G.add(T.inIM);
   T.base=pts.map(p=>p.clone());
   placeTent(T,curlTip(pts.map(p=>p.clone()),Math.max(r1*3,.25)));
   T.geo.computeVertexNormals();T.geo.computeBoundingSphere();T.geo.boundingSphere.radius*=1.35;
