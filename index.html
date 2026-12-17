@@ -938,71 +938,83 @@ function move(o,dx,dz,r){
 /* inimigos */
 /* INVOCAÇÃO DE TINTA: corpo magro, cabeça redonda com X rosa, braços longos com garras, braceletes grossos e botas pesadas.
    Cada uma tem seus próprios materiais para piscar quando leva tiro. */
-const sphereGeo=new THREE.SphereGeometry(1,16,12), segGeo=new THREE.SphereGeometry(1,8,6), xMat=new THREE.MeshBasicMaterial({color:0xff3fa4});
+const sphereGeo=new THREE.SphereGeometry(1,16,12), segGeo=new THREE.SphereGeometry(1,12,9), xMat=new THREE.MeshBasicMaterial({color:0xff3fa4});
 const inkMat=c=>new THREE.MeshPhongMaterial({color:c,shininess:90,specular:0x7a5a7a});   /* tinta molhada e brilhante */
 const haloMat=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d'),gr=x.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,'rgba(255,90,180,.95)');gr.addColorStop(.4,'rgba(255,63,164,.35)');gr.addColorStop(1,'rgba(255,63,164,0)');x.fillStyle=gr;x.fillRect(0,0,64,64);
   return new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});})();
+/* texturas de tinta com manchas, como nas sombras da concept art (geradas uma vez e compartilhadas) */
+const inkTex=(()=>{const make=(base,spots,seed)=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  x.fillStyle=base;x.fillRect(0,0,128,128);let n=seed;const R=()=>(n=(n*16807)%2147483647)/2147483647;
+  for(let k=0;k<9;k++){x.fillStyle=spots[k%spots.length];x.beginPath();const cx=R()*128,cy=R()*128,rr=10+R()*26,sd=6+(R()*4|0);
+    for(let v=0;v<sd;v++){const a=v/sd*6.283,d=rr*(.55+R()*.5);x.lineTo(cx+Math.cos(a)*d,cy+Math.sin(a)*d);}x.closePath();x.fill();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;};
+  return {dark:make('#2a1230',['#3d1c42','#4a2350'],7),body:make('#45204a',['#5c2b60','#a874a6','#381a3d'],11),pale:make('#b07aac',['#8f5a8c','#c995c5'],19)};})();
+const geoCache={};
+const cylG=(a,b)=>geoCache['c'+a+'/'+b]||(geoCache['c'+a+'/'+b]=new THREE.CylinderGeometry(a,b,1,14));
+const torsoGeo=new THREE.LatheGeometry([[0,0],[.12,0],[.105,.09],[.125,.2],[.155,.3],[.15,.38],[.095,.44],[0,.46]].map(([x,y])=>new THREE.Vector2(x,y)),18);
+/* INVOCAÇÃO DE TINTA: silhueta magra e alongada da concept art, com membros afinando, cintura fina, botas enormes,
+   braceletes grossos e garras longas. Cabeça redonda com o X brilhando. */
 function buildInk(){
-  const mats={dark:inkMat(0x2a1230),body:inkMat(0x45204a),mid:inkMat(0x6a3168),pale:inkMat(0xb07aac),pink:inkMat(0xff3fa4),tent:inkMat(0xc954b4)};
+  const tm=(t,c)=>new THREE.MeshPhongMaterial({color:c,map:t,shininess:85,specular:0x6a4a6a});
+  const mats={dark:tm(inkTex.dark,0xffffff),body:tm(inkTex.body,0xffffff),mid:inkMat(0x6a3168),pale:tm(inkTex.pale,0xffffff),pink:inkMat(0xff3fa4)};
   mats.pink.emissive.setHex(0x55102e);
   const g=new THREE.Group(),parts=[],rig={};
-  const b=(parent,m,w,h,d,x,y,z,rx=0,rz=0)=>{const o=new THREE.Mesh(boxGeo,m);o.scale.set(w,h,d);o.position.set(x,y,z);o.rotation.set(rx,0,rz);parent.add(o);parts.push(o);return o;};
+  const add=(parent,o)=>{parent.add(o);parts.push(o);return o;};
+  const cyl=(parent,m,a,b,h,x,y,z,flat=1)=>{const o=new THREE.Mesh(cylG(a,b),m);o.scale.set(1,h,flat);o.position.set(x,y,z);return add(parent,o);};
+  const sph=(parent,m,sx,sy,sz,x,y,z)=>{const o=new THREE.Mesh(segGeo,m);o.scale.set(sx,sy,sz);o.position.set(x,y,z);return add(parent,o);};
+  const bx=(parent,m,w,h,d,x,y,z,rz=0)=>{const o=new THREE.Mesh(boxGeo,m);o.scale.set(w,h,d);o.position.set(x,y,z);o.rotation.z=rz;return add(parent,o);};
   const grp=(parent,x,y,z)=>{const o=new THREE.Group();o.position.set(x,y,z);parent.add(o);return o;};
   const body=grp(g,0,0,0);rig.body=body;
-  /* pernas: uma meia escura e uma clara, como na arte */
+  /* pernas longas e finas; uma meia escura e uma clara, botas gigantes com fivela */
   rig.legs=[-1,1].map(sd=>{
-    const hip=grp(body,sd*.12,1.0,0),leg=sd<0?mats.dark:mats.pale;
-    b(hip,leg,.14,.44,.15,0,-.22,0);
-    if(sd>0)b(hip,mats.dark,.15,.07,.16,0,-.08,0);      /* liga da meia-calça */
-    const knee=grp(hip,0,-.44,0);
-    b(knee,leg,.12,.36,.13,0,-.18,0);
-    b(knee,mats.dark,.17,.16,.2,0,-.38,0);              /* cano da bota */
-    b(knee,mats.dark,.2,.12,.34,0,-.51,.04);            /* sola grossa */
-    b(knee,mats.pink,.175,.035,.205,0,-.33,0);          /* fivela da bota */
+    const hip=grp(body,sd*.11,1.02,0),leg=sd<0?mats.dark:mats.pale;
+    cyl(hip,leg,.092,.068,.46,0,-.23,0);
+    if(sd>0)cyl(hip,mats.dark,.094,.092,.05,0,-.06,0);              /* liga */
+    const knee=grp(hip,0,-.46,0);
+    sph(knee,leg,.068,.068,.068,0,0,0);
+    cyl(knee,leg,.066,.052,.3,0,-.15,0);
+    cyl(knee,mats.dark,.118,.108,.22,0,-.38,0);                      /* cano da bota */
+    cyl(knee,mats.mid,.128,.128,.055,0,-.28,0);                      /* dobra do cano */
+    cyl(knee,mats.dark,.12,.12,.03,0,-.42,0);bx(knee,mats.pink,.065,.05,.02,0,-.42,.12);   /* tira com fivela */
+    bx(knee,mats.dark,.24,.1,.35,0,-.515,.04);                        /* sola grossa */
+    sph(knee,mats.dark,.12,.085,.15,0,-.465,.11);                      /* bico arredondado */
     return {hip,knee};
   });
-  /* short, cinto e tronco */
-  b(body,mats.body,.36,.22,.23,0,1.02,0);b(body,mats.pink,.02,.2,.235,.12,1.02,0);
-  b(body,mats.dark,.38,.05,.25,0,1.14,0);b(body,mats.pink,.075,.06,.02,0,1.14,.13);
-  const chest=grp(body,0,1.16,0);rig.chest=chest;
-  b(chest,mats.body,.32,.42,.2,0,.21,0);
-  b(chest,mats.pink,.055,.5,.012,.02,.21,.104,0,.45);                       /* faixa rosa na diagonal */
-  b(chest,mats.pale,.08,.1,.205,-.12,.1,0);b(chest,mats.pale,.07,.08,.205,.1,.34,0);   /* manchas claras */
-  b(chest,mats.dark,.12,.12,.12,0,.46,0);                                  /* gola alta */
+  /* short, cinto, tronco de cintura fina */
+  cyl(body,mats.body,.17,.205,.2,0,1.0,0,.8);bx(body,mats.pink,.012,.18,.06,.19,1.0,0);
+  cyl(body,mats.dark,.172,.172,.05,0,1.12,0,.82);bx(body,mats.pink,.075,.06,.02,0,1.12,.142);
+  const chest=grp(body,0,1.14,0);rig.chest=chest;
+  const torso=add(chest,new THREE.Mesh(torsoGeo,mats.body));torso.scale.set(1.18,1,.8);
+  bx(chest,mats.pink,.05,.48,.015,.02,.22,.125,.42);               /* faixa rosa na diagonal */
+  cyl(chest,mats.dark,.065,.075,.11,0,.49,0);                       /* gola alta */
   /* cabeça redonda com o X */
-  const head=grp(chest,0,.66,0);rig.head=head;
-  const hs=new THREE.Mesh(sphereGeo,mats.body);hs.scale.setScalar(.21);head.add(hs);parts.push(hs);hs.userData.head=true;
-  const spot=new THREE.Mesh(sphereGeo,mats.mid);spot.scale.set(.1,.08,.06);spot.position.set(-.09,.1,.15);head.add(spot);parts.push(spot);spot.userData.head=true;
+  const head=grp(chest,0,.72,0);rig.head=head;
+  const hs=new THREE.Mesh(sphereGeo,mats.dark);hs.scale.setScalar(.21);head.add(hs);parts.push(hs);hs.userData.head=true;
   [.75,-.75].forEach(rz=>{const x=new THREE.Mesh(boxGeo,xMat);x.scale.set(.26,.055,.03);x.position.set(0,0,.2);x.rotation.z=rz;head.add(x);parts.push(x);x.userData.head=true;});
-  const halo=new THREE.Sprite(haloMat);halo.position.set(0,0,.23);halo.scale.setScalar(.55);head.add(halo);rig.halo=halo;
-  /* gotas escorrendo por baixo da cabeça */
-  rig.drips=[[-.1,.02],[.06,.05],[.13,-.03]].map(([dx,dz])=>{const d=grp(head,dx,-.15,dz+.08);
-    const st=new THREE.Mesh(boxGeo,mats.body);st.scale.set(.025,.12,.025);st.position.y=-.06;d.add(st);
-    const tip=new THREE.Mesh(segGeo,mats.body);tip.scale.setScalar(.022);tip.position.y=-.12;d.add(tip);return d;});
-  /* tentáculos saindo das costas, como os de Az'kharoth */
-  rig.tent=[[-1,.9],[1,.9],[0,1.25]].map(([sd,len],k)=>{
-    const base=grp(chest,sd*.12,.34,-.1);base.rotation.set(sd?-.55:-.95,0,sd*1.1);
-    const segs=[];let parent=base,r=sd?.07:.075;
-    for(let i=0;i<7;i++){const sg=grp(parent,0,i?r*2.5:0,0);
-      const m=new THREE.Mesh(segGeo,mats.tent);m.scale.set(r,r*1.5,r);m.position.y=r*1.2;sg.add(m);
-      if(i%2===0){const su=new THREE.Mesh(segGeo,mats.pale);su.scale.set(r*.55,r*.55,r*.25);su.position.set(0,r*1.2,r*.85);sg.add(su);}
-      segs.push(sg);parent=sg;r*=.86;}
-    return segs;
-  });
-  /* braços longos: ombro claro (sem manga), antebraço escuro, bracelete grosso e garras */
+  const halo=new THREE.Sprite(haloMat);halo.position.set(0,0,.24);halo.scale.setScalar(.4);head.add(halo);rig.halo=halo;
+  rig.drips=[[-.1,.02],[.06,.05]].map(([dx,dz])=>{const d=grp(head,dx,-.15,dz+.08);
+    const st=new THREE.Mesh(boxGeo,mats.body);st.scale.set(.022,.1,.022);st.position.y=-.05;d.add(st);
+    const tip=new THREE.Mesh(segGeo,mats.body);tip.scale.setScalar(.02);tip.position.y=-.1;d.add(tip);return d;});
+  /* braços: ombro e braço claros (sem manga), luva longa escura, bracelete grosso e garras de duas falanges */
   rig.arms=[-1,1].map(sd=>{
-    const sh=grp(chest,sd*.21,.38,0);
-    b(sh,mats.pale,.09,.36,.09,0,-.18,0);
-    const el=grp(sh,0,-.36,0);
-    b(el,mats.dark,.085,.32,.085,0,-.16,0);
-    b(el,mats.mid,.16,.09,.16,0,-.08,0);b(el,mats.pink,.165,.02,.165,0,-.04,0);
-    const hand=grp(el,0,-.33,0);
-    b(hand,mats.dark,.11,.1,.05,0,-.05,0);
-    const claws=[-.04,-.013,.013,.04].map((fx,k)=>{const f=grp(hand,fx,-.09,0);b(f,mats.dark,.02,.15-(k===0?.03:0),.022,0,-.07,0);f.rotation.x=.35;return f;});
-    b(hand,mats.dark,.02,.08,.022,sd*-.06,-.06,.03,0,sd*.6);
+    const sh=grp(chest,sd*.2,.38,0);
+    sph(sh,mats.pale,.066,.066,.066,0,0,0);
+    cyl(sh,mats.pale,.056,.046,.34,0,-.17,0);
+    const el=grp(sh,0,-.34,0);
+    sph(el,mats.dark,.05,.05,.05,0,0,0);
+    cyl(el,mats.dark,.05,.042,.3,0,-.15,0);
+    cyl(el,mats.mid,.095,.095,.11,0,-.08,0);cyl(el,mats.pink,.098,.098,.018,0,-.035,0);
+    const hand=grp(el,0,-.31,0);
+    bx(hand,mats.dark,.085,.09,.04,0,-.04,0);
+    const claws=[-.03,-.01,.01,.03].map((fx,k)=>{const f=grp(hand,fx,-.085,0);
+      cyl(f,mats.dark,.011,.009,.09,0,-.045,0);
+      const tip=grp(f,0,-.09,0);tip.rotation.x=.5;cyl(tip,mats.dark,.009,.002,.09-(k===0?.02:0),0,-.04,0);
+      f.rotation.x=.35;return f;});
+    const th=grp(hand,sd*-.045,-.04,.015);th.rotation.z=sd*.7;cyl(th,mats.dark,.011,.003,.08,0,-.04,0);
     return {sh,el,hand,claws};
   });
+  rig.tent=[];
   return {g,parts,rig,mats};
 }
 function animInk(e,dt,d){
@@ -1024,11 +1036,8 @@ function animInk(e,dt,d){
   R.head.rotation.x=-.25+Math.sin(e.t*2.1)*.05;
   /* leva o tranco quando toma tiro */
   const hk=Math.max(0,e.flash)/.1;R.head.rotation.x-=hk*.7;R.chest.rotation.x-=hk*.35;
-  R.halo.scale.setScalar(.5+Math.sin(e.t*4)*.08+hk*.4);
+  R.halo.scale.setScalar(.36+Math.sin(e.t*4)*.05+hk*.35);
   R.drips.forEach((d,i)=>{const k=.6+((e.t*.7+i*.37)%1)*.9;d.scale.set(1,k,1);});
-  R.tent.forEach((segs,k)=>segs.forEach((sg,i)=>{
-    sg.rotation.x=Math.sin(e.t*2.6-i*.6+k*1.7)*.32-(i?.08:0);
-    sg.rotation.z=Math.cos(e.t*2.1-i*.5+k*2.3)*.26+lunge*(k-1)*.1;}));
   /* pingando tinta de vez em quando */
   if(e.rise>=1&&Math.random()<dt*.5)drop(e.x+rnd(-.2,.2),e.y+rnd(.6,1.3),e.z+rnd(-.2,.2),.4,rnd(.025,.045));
 }
