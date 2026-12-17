@@ -403,45 +403,94 @@ function mural(x,y,z,ry,size){const m=new THREE.Mesh(planeG,new THREE.MeshBasicM
 function shaft(x,z,h,r){const m=mk(new THREE.ConeGeometry(r,h,20,1,true),M.shaft,x,9.95-h/2,z,1,1,1,false);return m;}
 
 /* tentáculo gigante: corrente de segmentos que afinam, com ventosas; ondula devagar e sangra tinta quando leva tiro */
-/* TENTÁCULO: base vinho-escuro que clareia até a ponta rosa, duas fileiras de ventosas com aro,
-   ponta que enrola; ondula em duas frequências, "respira" e dá espasmos */
-const tentBase=new THREE.Color(0x7a1250),tentTip=new THREE.Color(0xff6ab8);
-const ringG=new THREE.TorusGeometry(1,.22,8,16),discG=new THREE.SphereGeometry(1,12,6);
-const suckRim=ph({color:0xffc4e2,shininess:70,specular:0x664455}),suckIn=ph({color:0xb03a7c,shininess:120,specular:0xffd0e8});
-function sucker(parent,px,py,pz,s,ry){const g=new THREE.Group();g.position.set(px,py,pz);g.rotation.y=ry;parent.add(g);
-  const a=new THREE.Mesh(ringG,suckRim);a.scale.set(s,s,s*.8);g.add(a);const b=new THREE.Mesh(discG,suckIn);b.scale.set(s*.8,s*.8,s*.25);b.position.z=-s*.05;g.add(b);return g;}
-function tentacle(x,y,z,rx,rz,n,r0,len,curl,bg){
-  const root=new THREE.Group();root.position.set(x,y,z);root.rotation.set(rx,0,rz);G.add(root);
-  const N=Math.round(n*1.45)+3,ln=len*n/(N-3),T={root,segs:[],curl,ph:R()*6,hurt:0,wounds:[],mats:[],tw:0,twA:0};
-  let parent=root,r=r0;
-  for(let i=0;i<N;i++){const u=i/(N-1),tm=M.tent.clone();tm.color.copy(tentBase).lerp(tentTip,u);T.mats.push(tm);
-    const sg=new THREE.Group();sg.position.y=i?ln:0;parent.add(sg);
-    const r2=Math.max(.03,r*(i>=N-3?.7:.9)),m=new THREE.Mesh(cyl(r2,r,16),tm);m.scale.y=ln*1.06;m.position.y=ln/2;sg.add(m);m.userData.tent=T;if(!bg)walls.push(m);
-    const j=new THREE.Mesh(sphG,tm);j.scale.setScalar(r);sg.add(j);j.userData.tent=T;if(!bg)walls.push(j);
-    if(r>.07&&!bg)sucker(sg,(i%2?1:-1)*r*.42,ln/2,r*.86,r*.28,(i%2?1:-1)*.35);
-    if(r>.07&&bg)sucker(sg,0,ln/2,r*.9,r*.34,0);
-    sg.userData.extra=i>=N-3?1:0;T.segs.push(sg);parent=sg;r=r2;}
-  const tip=new THREE.Mesh(new THREE.ConeGeometry(r,ln*1.5,12),T.mats[N-1]);tip.position.y=ln*.75+ln*.1;parent.add(tip);tip.userData.tent=T;if(!bg)walls.push(tip);
-  if(!bg){goo(x,z,r0*2.6,r0*2.6,Math.max(0,y-.05),M.pinkGoo);goo(x+r0,z-r0*.6,r0*1.4,r0*1.1,Math.max(0,y-.04));}
+/* TENTÁCULO ORGÂNICO: uma malha só, contínua (sem "gomos"), com seção achatada embaixo, rugas, irregularidades,
+   dorso escuro e barriga rosa-clara com manchas, ventosas em duas fileiras que diminuem até a ponta e ponta enrolada.
+   Os animados recalculam a curva a cada quadro (ondulam, respiram e dão espasmos); os secundários ficam parados. */
+const hn=x=>{const s=Math.sin(x*127.1+311.7)*43758.5453;return s-Math.floor(s);};
+const n1=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return hn(i)*(1-u)+hn(i+1)*u;};
+const cTop=new THREE.Color(0x2e0620),cTopTip=new THREE.Color(0x7a1650),cBelly=new THREE.Color(0xff9ccb),cSpot=new THREE.Color(0x14020c);
+const suckRim=ph({color:0xffc8e4,shininess:80,specular:0x775566}),suckIn=ph({color:0x9a2a68,shininess:140,specular:0xffd0e8});
+const cupG=new THREE.CylinderGeometry(1,.8,.55,14,1,true),cupIn=new THREE.CircleGeometry(.82,14);
+const tentMat=()=>ph({vertexColors:true,shininess:120,specular:0xffd8ec,emissive:0x0d0108,side:THREE.DoubleSide});
+function curlTip(pts,size){   /* acrescenta uma ponta que enrola */
+  const n=pts.length,e=pts[n-1],d=e.clone().sub(pts[n-2]).normalize(),ref=Math.abs(d.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(1,0,0);
+  const p=new THREE.Vector3().crossVectors(d,ref).normalize().cross(d).normalize().negate();
+  [[.7,.15],[1.15,.6],[1.05,1.15],[.6,1.35],[.3,1.05]].forEach(([a,b])=>pts.push(e.clone().addScaledVector(d,a*size).addScaledVector(p,b*size)));
+  return pts;
+}
+function buildTent(T,S2,RD){
+  const V=(S2+1)*(RD+1),pos=new Float32Array(V*3),col=new Float32Array(V*3),A=new Float32Array(V),B=new Float32Array(V),idx=[];
+  const seed=T.seed;
+  for(let i=0;i<=S2;i++){const u=i/S2;
+    let rr=T.r0+(T.r1-T.r0)*Math.pow(u,.75);if(u>.8)rr*=1-(u-.8)/.2*.82;
+    rr*=1+.06*Math.sin(u*T.len*7+seed)+.05*(n1(u*9+seed)-.5);           /* rugas e irregularidades ao longo */
+    for(let j=0;j<=RD;j++){const th=j/RD*Math.PI*2,k=i*(RD+1)+j,c=Math.cos(th),sn=Math.sin(th);
+      const bump=1+.07*(n1(u*26+j*.9+seed*3)-.5);
+      A[k]=c*rr*1.08*bump;B[k]=sn*rr*(sn<0?.68:1)*bump;                   /* achatado embaixo (onde ficam as ventosas) */
+      const belly=Math.max(0,-sn),top=T.cA.clone().lerp(T.cB,u),cc=top.lerp(cBelly,Math.pow(belly,1.4)*.9);
+      if(sn>0&&n1(u*40+j*2.3+seed)>.72)cc.lerp(cSpot,.55);               /* manchas no dorso */
+      col[k*3]=cc.r;col[k*3+1]=cc.g;col[k*3+2]=cc.b;}}
+  for(let i=0;i<S2;i++)for(let j=0;j<RD;j++){const a=i*(RD+1)+j,b=a+RD+1;idx.push(a,b,a+1,b,b+1,a+1);}
+  const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setIndex(idx);
+  T.geo=geo;T.A=A;T.B=B;T.S2=S2;T.RD=RD;
+}
+function placeTent(T,pts){   /* curva + referencial que acompanha o tentáculo, depois posiciona vértices e ventosas */
+  const curve=new THREE.CatmullRomCurve3(pts),S2=T.S2,RD=T.RD,pa=T.geo.attributes.position.array,C=[],Tn=[],N=[],Bn=[];
+  for(let i=0;i<=S2;i++)C.push(curve.getPointAt(i/S2));
+  for(let i=0;i<=S2;i++){const t=C[Math.min(S2,i+1)].clone().sub(C[Math.max(0,i-1)]).normalize();Tn.push(t);}
+  let n=new THREE.Vector3().crossVectors(Tn[0],T.ref).normalize();
+  for(let i=0;i<=S2;i++){n.addScaledVector(Tn[i],-n.dot(Tn[i])).normalize();N.push(n.clone());Bn.push(new THREE.Vector3().crossVectors(Tn[i],n));}
+  for(let i=0;i<=S2;i++)for(let j=0;j<=RD;j++){const k=i*(RD+1)+j,a=T.A[k],b=T.B[k];
+    pa[k*3]=C[i].x+N[i].x*a+Bn[i].x*b;pa[k*3+1]=C[i].y+N[i].y*a+Bn[i].y*b;pa[k*3+2]=C[i].z+N[i].z*a+Bn[i].z*b;}
+  T.geo.attributes.position.needsUpdate=true;
+  for(const s of T.suck){const i=s.i,d=N[i].clone().multiplyScalar(Math.cos(s.th)).addScaledVector(Bn[i],Math.sin(s.th)),
+    off=s.rr*(Math.sin(s.th)<0?.68:1)*.96;s.g.position.copy(C[i]).addScaledVector(d,off);s.g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);}
+  T.C=C;
+}
+function organicTentacle(pts,r0,r1,animated,bg){
+  const T={segs:[],static:!animated,hurt:0,wounds:[],mats:[],ph:R()*6,tw:0,twA:0,seed:R()*50,r0,r1,suck:[],bg,
+    cA:cTop.clone(),cB:cTopTip.clone()};
+  const len=pts.reduce((a,p,i)=>i?a+p.distanceTo(pts[i-1]):0,0);T.len=len;
+  const d0=pts[1].clone().sub(pts[0]).normalize();T.ref=Math.abs(d0.y)<.9?new THREE.Vector3(0,1,0):new THREE.Vector3(0,0,1);
+  buildTent(T,animated?56:80,14);
+  const mat=tentMat();T.mats.push(mat);
+  const mesh=new THREE.Mesh(T.geo,mat);mesh.frustumCulled=false;G.add(mesh);mesh.userData.tent=T;if(!bg)walls.push(mesh);T.mesh=mesh;T.root=mesh;
+  /* ventosas: duas fileiras na barriga, densas e maiores perto da base */
+  const S2=T.S2;let u=.03;
+  while(u<.86){const i=Math.round(u*S2);let rr=r0+(r1-r0)*Math.pow(u,.75);if(u>.8)rr*=1-(u-.8)/.2*.82;
+    for(const sd of [-1,1]){const g=new THREE.Group(),sz=rr*(.3+.04*R());
+      const a=new THREE.Mesh(cupG,suckRim);a.scale.setScalar(sz);a.position.y=sz*.2;g.add(a);
+      const b=new THREE.Mesh(cupIn,suckIn);b.rotation.x=-Math.PI/2;b.scale.setScalar(sz);b.position.y=sz*.05;g.add(b);
+      G.add(g);T.suck.push({g,i:Math.min(S2,i+(sd>0?1:0)),th:-Math.PI/2+sd*.5,rr});}
+    u+=Math.max(.018,rr*.62/len);}
+  T.base=pts.map(p=>p.clone());
+  placeTent(T,curlTip(pts.map(p=>p.clone()),Math.max(r1*3,.25)));
+  T.geo.computeVertexNormals();T.geo.computeBoundingSphere();T.geo.boundingSphere.radius*=1.35;
   tents.push(T);return T;
 }
-/* tentáculo inanimado que atravessa a sala fazendo curvas (tubo afinando ao longo de uma curva) */
+/* tentáculo animado preso num ponto: a cadeia de pontos é recalculada com ondas a cada quadro */
+function tentChain(T,t){
+  const pts=[T.p0.clone()],dir=T.d0.clone(),ax1=T.ax1,ax2=T.ax2,breath=1+.35*Math.sin(t*.45+T.ph);
+  const tw=T.tw<.35?T.twA*Math.sin(T.tw/.35*Math.PI):0,q=new THREE.Quaternion();
+  for(let k=0;k<T.nC;k++){
+    const a=T.ph+t*.9-k*.55;
+    q.setFromAxisAngle(ax1,T.curl*breath+Math.sin(a)*.12+Math.sin(a*.37+k*.3)*.06+tw+T.hurt*Math.sin(t*28+k)*.12);dir.applyQuaternion(q);
+    q.setFromAxisAngle(ax2,Math.cos(a*.8)*.09);dir.applyQuaternion(q);
+    pts.push(pts[k].clone().addScaledVector(dir,T.step));}
+  return pts;
+}
+function tentacle(x,y,z,rx,rz,n,r0,len,curl,bg){
+  const e=new THREE.Euler(rx,0,rz),d0=new THREE.Vector3(0,1,0).applyEuler(e),ax1=new THREE.Vector3(1,0,0).applyEuler(e),ax2=new THREE.Vector3(0,0,1).applyEuler(e);
+  const nC=8,step=len*n/nC,proto={p0:new THREE.Vector3(x,y-.15,z),d0,ax1,ax2,nC,step,curl:curl*n/nC*.9,ph:R()*6,tw:0,twA:0,hurt:0};
+  const pts=tentChain(proto,0);
+  const T=organicTentacle(pts,r0*1.15,Math.max(.05,r0*.18),!bg,bg);Object.assign(T,{p0:proto.p0,d0,ax1,ax2,nC,step,curl:proto.curl,ph:proto.ph,frame:0});
+  if(!bg){goo(x,z,r0*2.8,r0*2.8,Math.max(0,y-.05),M.pinkGoo);goo(x+r0,z-r0*.6,r0*1.5,r0*1.2,Math.max(0,y-.04));}
+  return T;
+}
 function archTentacle(pts,r0,r1){
-  const curve=new THREE.CatmullRomCurve3(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2]))),S2=90,RD=14;
-  const geo=new THREE.TubeGeometry(curve,S2,1,RD,false),pos=geo.attributes.position,cols=new Float32Array(pos.count*3),v=new THREE.Vector3(),c=new THREE.Color();
-  for(let i=0;i<=S2;i++){const u=i/S2,cp=curve.getPointAt(u),rr=r0+(r1-r0)*Math.pow(u,.8);c.copy(tentBase).lerp(tentTip,u);
-    for(let j=0;j<=RD;j++){const k=i*(RD+1)+j;v.fromBufferAttribute(pos,k).sub(cp).multiplyScalar(rr).add(cp);pos.setXYZ(k,v.x,v.y,v.z);cols[k*3]=c.r;cols[k*3+1]=c.g;cols[k*3+2]=c.b;}}
-  geo.setAttribute('color',new THREE.BufferAttribute(cols,3));geo.computeVertexNormals();
-  const mat=ph({vertexColors:true,shininess:110,specular:0xffd0e8,emissive:0x2a0418});
-  const T={root:G,segs:[],curl:0,ph:0,hurt:0,wounds:[],mats:[mat],static:true};
-  const mesh=new THREE.Mesh(geo,mat);G.add(mesh);mesh.userData.tent=T;walls.push(mesh);
-  for(let k=1;k<26;k++){const u=k/27,i=Math.round(u*S2),cp=curve.getPointAt(u),rr=r0+(r1-r0)*Math.pow(u,.8),nrm=geo.normals[i];
-    for(const sd of [-1,1]){const dir=nrm.clone().applyAxisAngle(geo.tangents[i],sd*.45);const sp=cp.clone().addScaledVector(dir,rr*.9);
-      const g=sucker(G,sp.x,sp.y,sp.z,rr*.3,0);g.lookAt(sp.clone().add(dir));}}
-  const end=curve.getPointAt(1),tg=curve.getTangentAt(1),tip=new THREE.Mesh(new THREE.ConeGeometry(r1,r1*5,12),mat);
-  tip.position.copy(end).addScaledVector(tg,r1*2.4);tip.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tg);G.add(tip);tip.userData.tent=T;walls.push(tip);
-  const st=curve.getPointAt(0);if(st.y<.6)goo(st.x,st.z,r0*2.6,r0*2.6,0,M.pinkGoo);if(end.y<.6)goo(end.x,end.z,r1*6,r1*6,0,M.pinkGoo);
-  tents.push(T);return T;
+  const T=organicTentacle(pts.map(p=>new THREE.Vector3(p[0],p[1],p[2])),r0,r1,false,false);
+  const st=pts[0],en=pts[pts.length-1];if(st[1]<.6)goo(st[0],st[2],r0*2.6,r0*2.6,0,M.pinkGoo);if(en[1]<.6)goo(en[0],en[2],r1*6,r1*6,0,M.pinkGoo);
+  return T;
 }
 
 /* PORTÃO BLINDADO: duas folhas que se abrem para os lados, com o X de Az'kharoth dividido ao meio,
@@ -1613,12 +1662,10 @@ function updateTents(dt,t){
     if(!T.root.parent.visible)continue;
     T.hurt=Math.max(0,T.hurt-dt*2.2);
     if(!T.static){
-      T.tw-=dt;if(T.tw<=0){T.tw=rnd(2.5,6);T.twA=rnd(-.25,.25);}const tw=T.tw<.35?T.twA*Math.sin(T.tw/.35*Math.PI):0;
-      const breath=1+.35*Math.sin(t*.45+T.ph);
-      T.segs.forEach((sg,i)=>{const a=T.ph+t*.9-i*.42,ex=sg.userData.extra;
-        sg.rotation.x=T.curl*breath*(ex?3.2:1)+Math.sin(a)*.085+Math.sin(a*.37+i*.2)*.05+tw+T.hurt*Math.sin(t*28+i)*.14;
-        sg.rotation.z=Math.cos(a*.8)*.075+Math.sin(t*.3+T.ph+i*.1)*.03;});}
-    T.mats.forEach(m=>m.emissive.setRGB(.16+T.hurt*.5,.015,.09+T.hurt*.4));
+      T.tw-=dt;if(T.tw<=0){T.tw=rnd(2.5,6);T.twA=rnd(-.25,.25);}
+      placeTent(T,curlTip(tentChain(T,t),Math.max(T.r1*3,.25)));
+      if((T.frame=(T.frame||0)+1)%3===0)T.geo.computeVertexNormals();}
+    T.mats.forEach(m=>m.emissive.setRGB(.05+T.hurt*.5,.008,.035+T.hurt*.4));
     T.wounds=T.wounds.filter(w=>{w.t-=dt;w.d-=dt;if(w.d<=0){w.d=.07;drop(w.p.x,w.p.y,w.p.z,.5,rnd(.04,.07),inkPal);}return w.t>0;});
   }
 }
