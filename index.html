@@ -296,13 +296,13 @@ function box(w,h,d,c,x,y,z,parent=scene){const m=new THREE.Mesh(boxGeo,mat(c));m
    todas as invocações morrem; nas salas seguras há banco, máquina de refri e o progresso é salvo. */
 const W=30, L=36, CEIL=20, WALLH=4.6, DW=6, DH=6;
 const ROOMS=[
-  {kind:'fight',n:5,big:0,lay:'entrada'},
-  {kind:'fight',n:8,big:0,lay:'tanques'},
-  {kind:'safe',lay:'descanso'},
-  {kind:'fight',n:10,big:1,lay:'mezanino'},
-  {kind:'fight',n:12,big:2,lay:'conteineres'},
-  {kind:'safe',lay:'descanso'},
-  {kind:'fight',n:16,big:3,lay:'reator'},
+  {kind:'fight',n:5,big:0,lay:'entrada',walls:'closed'},
+  {kind:'fight',n:8,big:0,lay:'tanques',walls:'windows'},
+  {kind:'safe',lay:'descanso',walls:'closed'},
+  {kind:'fight',n:10,big:1,lay:'mezanino',walls:'open'},
+  {kind:'fight',n:12,big:2,lay:'conteineres',walls:'windows'},
+  {kind:'safe',lay:'descanso',walls:'closed'},
+  {kind:'fight',n:16,big:3,lay:'reator',walls:'open'},
 ];
 const NR=ROOMS.length;
 const solids=[], walls=[];
@@ -432,7 +432,7 @@ const doorR=doorTex.clone();doorR.needsUpdate=true;doorR.repeat.set(.5,1);doorR.
 const doorLM=ph({map:doorL,shininess:60,specular:0x555566}), doorRM=ph({map:doorR,shininess:60,specular:0x555566});
 const holo=t=>canvasTex(512,128,(x,w,h)=>{x.clearRect(0,0,w,h);x.font='bold 74px "Chakra Petch",Impact,sans-serif';x.textAlign='center';x.textBaseline='middle';
   const c=t==='TRANCADO'?'#ff3a4a':'#27c4ff';x.shadowColor=c;x.shadowBlur=26;x.fillStyle=c;x.fillText(t,w/2,h/2+4);x.fillText(t,w/2,h/2+4);
-  x.globalAlpha=.25;x.fillStyle='#fff';for(let k=0;k<h;k+=6)x.fillRect(0,k,w,2);});
+});
 const holoLock=holo('TRANCADO'),holoOpen=holo('LIBERADO');
 function blastDoor(zB){
   const g=new THREE.Group();g.position.set(0,0,zB);G.add(g);
@@ -454,30 +454,47 @@ function blastDoor(zB){
 
 /* a fábrica gigante do lado de fora: torres, silos e janelas acesas perdidas na névoa, e tentáculos colossais ao fundo */
 const bgM=ph({color:0x1a1222,shininess:20,specular:0x1a1a22}),bgDark=ph({color:0x120c18,shininess:10});
+const winM=bas(0x9a6a32),redL=bas(0xff3a3a);
 function backdrop(i){
   const zF=-i*L;
   [-1,1].forEach(sd=>{
-    for(let k=0;k<4;k++){const x=sd*(W/2+RR(7,30)),z=zF-RR(0,L),w=RR(4,10),h=RR(10,38),d=RR(4,10);
+    for(let k=0;k<3;k++){   /* galpões vizinhos com telhado serrilhado e janelinhas acesas */
+      const x=sd*(W/2+RR(10,30)),z=zF-RR(0,L),w=RR(10,18),h=RR(7,13),d=RR(8,14);
       bx(k%2?bgM:bgDark,w,h,d,x,h/2,z,false);
-      for(let v=0;v<4;v++)bx(R()<.6?M.neon:M.neonC,R()<.5?w+.04:.3,.25,R()<.5?.3:d+.04,x,RR(2,h-1),z,false);}
-    if(R()<.7){const x=sd*(W/2+RR(10,26)),z=zF-RR(4,L-4),r=RR(3,5),h=RR(14,26);cy(bgM,r,r,h,x,h/2,z,false);
-      [.3,.6,.9].forEach(f=>cy(M.neon,r+.05,r+.05,.2,x,h*f,z,false));}
+      for(let v=0;v<3;v++){const rf=bx(bgDark,w,.4,d/3*1.15,x,h+.9,z-d/3+v*d/3,false);rf.rotation.x=.5;}
+      for(let v=0;v<5;v++)if(R()<.6)bx(winM,R()<.5?w+.04:.5,.6,R()<.5?.5:d+.04,x+RR(-w/3,w/3)*(R()<.5?1:0),RR(2,h-1.5),z,false);}
+    const cx=sd*(W/2+RR(14,28)),cz=zF-RR(4,L-4),ch=RR(24,38),cr=RR(.8,1.3);   /* chaminé com luz vermelha */
+    cy(bgM,cr,cr*1.25,ch,cx,ch/2,cz,false);cy(bgDark,cr+.08,cr+.08,.5,cx,ch*.8,cz,false);mk(sphG,redL,cx,ch+.4,cz,.3,.3,.3,false);
+    if(R()<.5){const tx=sd*(W/2+RR(12,24)),tz=zF-RR(6,L-6);   /* caixa d'água */
+      cy(bgM,3,3,3.5,tx,13,tz,false);mk(new THREE.ConeGeometry(3.2,1.4,16),bgDark,tx,15.4,tz,1,1,1,false);
+      [[-2,-2],[2,-2],[-2,2],[2,2]].forEach(([a,b])=>bx(bgDark,.3,11.3,.3,tx+a,5.65,tz+b,false));}
+    else{const tx=sd*(W/2+RR(12,22)),tz=zF-RR(6,L-6);   /* guindaste */
+      bx(bgDark,1,26,1,tx,13,tz,false);bx(bgDark,16,.8,.8,tx-sd*5,25.5,tz,false);bx(bgDark,.05,8,.05,tx-sd*11,21.5,tz,false);mk(sphG,redL,tx,26.4,tz,.25,.25,.25,false);}
   });
   if(i%2===0){const sd=i%4===0?1:-1;tentacle(sd*(W/2+RR(14,22)),0,zF-RR(8,L-8),-.15,sd*.25,12,2.4,3,.1,true);}
 }
 /* estrutura comum de cada sala */
 function roomShell(i){
   const zF=-i*L,zB=-(i+1)*L,zc=(zF+zB)/2,room=ROOMS[i];
-  /* muretas baixas nas laterais: dá para ver a fábrica gigante lá fora (a barreira invisível continua alta) */
+  /* laterais: fechadas, com janelões ou abertas (mureta) conforme a sala */
+  const mode=room.walls;
   [-1,1].forEach(sd=>{
-    tbx(M.wall,1,WALLH,L,sd*(W/2+.5),WALLH/2,zc,4);sol(sd*(W/2+.5),zc,1,L,99,WALLH);
+    const x=sd*(W/2+.5);
+    if(mode==='closed'){tbx(M.wall,1,CEIL,L,x,CEIL/2,zc,4);sol(x,zc,1,L,99);
+      cy(M.pipe,.4,.4,L,sd*(W/2-.5),9,zc,false).rotation.x=Math.PI/2;
+      [zc+L/3,zc,zc-L/3].forEach(z=>{bx(M.warm,.08,.35,.6,sd*(W/2-.08),6.2,z,false);bx(M.metal,.2,.12,.8,sd*(W/2-.12),6.45,z,false);});}
+    else if(mode==='windows'){tbx(M.wall,1,3.4,L,x,1.7,zc,4);tbx(M.wall,1,CEIL-8,L,x,8+(CEIL-8)/2,zc,4);sol(x,zc,1,L,99,3.4);
+      for(let k=0;k<=6;k++){const z=zF-k*L/6;tbx(M.panel,1.1,4.6,.9,x,5.7,z,2);}
+      for(let k=0;k<6;k++){const z=zF-(k+.5)*L/6;bx(M.metal,1.05,.12,L/6,x,3.45,z,false);bx(M.metal,1.05,.12,L/6,x,7.95,z,false);bx(M.metal,.12,4.5,.1,x,5.7,z,false);
+        bx(M.glass,.04,4.4,L/6-.9,x,5.7,z,false);}
+      cy(M.pipe,.4,.4,L,sd*(W/2-.5),10,zc,false).rotation.x=Math.PI/2;}
+    else{tbx(M.wall,1,WALLH,L,x,WALLH/2,zc,4);sol(x,zc,1,L,99,WALLH);
+      bx(M.metal,1.3,.18,L,x,WALLH+.09,zc,false);
+      bx(M.rail,.07,.07,L,sd*(W/2+.2),WALLH+1.1,zc,false);for(let k=0;k<=12;k++)bx(M.rail,.07,1,.07,sd*(W/2+.2),WALLH+.6,zF-k*L/12,false);}
     tbx(M.haz,.06,.7,L,sd*(W/2-.03),.35,zc,1,false);
-    bx(M.metal,1.3,.18,L,sd*(W/2+.5),WALLH+.09,zc,false);
-    bx(M.rail,.07,.07,L,sd*(W/2+.2),WALLH+1.1,zc,false);for(let k=0;k<=12;k++)bx(M.rail,.07,1,.07,sd*(W/2+.2),WALLH+.6,zF-k*L/12,false);
-    bx(M.neon,.05,.06,L,sd*(W/2-.05),WALLH-.12,zc,false);
-    cy(M.pipe,.22,.22,L,sd*(W/2-.35),3.1,zc,false).rotation.x=Math.PI/2;
-    for(let k=0;k<2;k++){const top=WALLH-.3;wallDrip(sd*(W/2-.04),zF-RR(3,L-3),top,RR(1.2,3),k?M.goo:M.pinkGoo);}
-    decal(sd*(W/2-.03),RR(1.6,3),zF-RR(4,L-4),-sd*Math.PI/2,RR(1.8,2.8));
+    cy(M.pipe,.22,.22,L,sd*(W/2-.35),2.6,zc,false).rotation.x=Math.PI/2;
+    for(let k=0;k<2;k++){wallDrip(sd*(W/2-.04),zF-RR(3,L-3),3.2,RR(1,2.2),k?M.goo:M.pinkGoo);}
+    decal(sd*(W/2-.03),RR(1.4,2.6),zF-RR(4,L-4),-sd*Math.PI/2,RR(1.6,2.4));
   });
   /* treliças do telhado bem lá em cima e luminárias penduradas em cabos longos */
   for(let z=zF-3;z>zB;z-=9){bx(M.metal,W+30,.7,.5,0,CEIL,z,false);bx(M.metal,W+30,.3,.3,0,CEIL-1.6,z,false);
@@ -488,7 +505,7 @@ function roomShell(i){
   for(let k=0;k<(room.kind==='safe'?1:3);k++)decal(RR(-11,11),.02+k*.0012,zF-RR(3,L-3),0,RR(2,3.6),true);
   for(let k=0;k<(room.kind==='safe'?0:2);k++)goo(RR(-10,10),zF-RR(4,L-4),RR(.8,2.2),RR(.6,1.6));
   goo(RR(-10,10),zF-RR(4,L-4),RR(.6,1.3),RR(.5,1),0,M.pinkGoo);
-  backdrop(i);
+  if(mode!=='closed')backdrop(i);
   /* neon que pisca de vez em quando */
   const fm=bas(0xff3fa4);bx(fm,.06,2.6,.06,(R()<.5?-1:1)*(W/2-.06),2,zF-RR(4,L-4),false);flickers.push({m:fm,room:i,t:0});
   /* parede do fim com o portão blindado */
@@ -1459,6 +1476,21 @@ function animInk(e,dt,d){
   R.drips.forEach((dp,i)=>{const k=.6+((e.t*.7+i*.37)%1)*.9;dp.scale.set(1,k,1);});
   if(rs>=1&&Math.random()<dt*.5)drop(e.x+rnd(-.2,.2),e.y+rnd(.6,1.3),e.z+rnd(-.2,.2),.4,rnd(.025,.045));
 }
+/* acerto confiável: cada invocação vira uma cápsula vertical (corpo fino não deixa tiro "passar raspando") */
+function capsuleHits(ray,maxD){
+  const O=ray.ray.origin,D=ray.ray.direction,out=[];
+  for(const e of enemies){
+    const sz=e.sz||1,base=e.g.position.y,Ls=1.95*sz,rad=.3*sz;
+    const wx=O.x-e.x,wy=O.y-(base+.15*sz),wz=O.z-e.z,b=D.y,d=D.x*wx+D.y*wy+D.z*wz,den=1-b*b;
+    let t=den>1e-6?(wy-b*d)/den:wy;t=Math.max(0,Math.min(Ls,t));
+    const px=e.x,py=base+.15*sz+t,pz=e.z,sR=D.x*(px-O.x)+D.y*(py-O.y)+D.z*(pz-O.z);
+    if(sR<=0||sR>maxD)continue;
+    const cx=O.x+D.x*sR-px,cy2=O.y+D.y*sR-py,cz=O.z+D.z*sR-pz,dist=Math.hypot(cx,cy2,cz);
+    const r2=t>Ls-.45*sz?rad*.9:rad;
+    if(dist<r2){const s0=sR-Math.sqrt(Math.max(0,r2*r2-dist*dist));out.push({e,dist:s0,head:t>Ls-.45*sz,p:O.clone().addScaledVector(D,s0)});}
+  }
+  return out.sort((a,b)=>a.dist-b.dist);
+}
 /* ===== salas: portões, combate, checkpoint, banco e máquina ===== */
 const inkPal=[0xd02a8a,0xa0207a,0xff4fb0].map(c=>new THREE.MeshBasicMaterial({color:c,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide}));
 let checkpoint=0,cpScore=0;
@@ -1646,33 +1678,28 @@ function shootgun(){
   }
   pitch=Math.min(1.4,pitch+.075);if(!calm){S.shake=Math.max(S.shake,.95);S.punch=1;}
   camera.updateMatrixWorld(true);enemies.forEach(e=>e.g.updateMatrixWorld(true));
-  const targets=walls.concat(enemies.flatMap(e=>e.parts)), hit=new Set();let any=false,kills=0;
+  const hit=new Set();let any=false,kills=0;
   const mw=new THREE.Vector3(0,.05,-.78);sg.m.updateMatrixWorld(true);sg.m.localToWorld(mw);
   shock(mw);if(!calm)S.glow=Math.max(S.glow,.35);
   for(let k=0;k<SG_PELLETS;k++){
     const r=k?Math.sqrt(Math.random())*.085:0,a=rnd(0,6.3);
     ray.setFromCamera({x:r*Math.cos(a)/camera.aspect,y:r*Math.sin(a)},camera);
-    const seen=new Set();
     /* a bala atravessa até 3 inimigos em fila e perde força a cada um; paredes ainda barram */
-    let pierced=0,end=null;
-    for(const h of ray.intersectObjects(targets)){
-      end=h.point;
-      if(h.object.userData.tent){if(Math.random()<.4)bleed(h.object.userData.tent,h.point);break;}
-      if(!h.object.userData.e){   /* bateu na parede: borrifa tinta onde acertou */
-        if(h.face&&Math.random()<.6){const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
-          if(Math.abs(n.y)>.5)splat(h.point.x,h.point.y+.005,h.point.z,rnd(.06,.12));else splat(h.point.x+n.x*.01,h.point.y,h.point.z+n.z*.01,rnd(.06,.12),Math.atan2(n.x,n.z));}
-        break;}
-      const {e,head}=h.object.userData;
-      if(!enemies.includes(e)||seen.has(e))continue;
-      seen.add(e);
-      const power=[1,.75,.5][pierced++]*Math.max(0,1-(h.distance-8)/14);   /* e perde força com a distância */
-      if(Math.random()>power)continue;
-      any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;e.hitSide=Math.random()<.5?-1:1;
-      for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,3.4,rnd(.03,.06));
-      if(e.hp<=0){explode(e);for(let i=0;i<12;i++)drop(e.x,rnd(.6,1.6),e.z,5.5,rnd(.04,.09));   /* a espingarda estoura de verdade */
-        scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=(head?150:100)*(e.big?2:1);S.score+=pts;onKill(e,head,pts);hit.delete(e);kills++;}
-      if(pierced>=3)break;
+    const wh=ray.intersectObjects(walls)[0];let pierced=0,end=wh?wh.point:null;
+    for(const h of capsuleHits(ray,wh?wh.distance:1e9)){
+      const {e,head}=h;if(!enemies.includes(e))continue;
+      const power=[1,.75,.5][pierced++]*Math.max(0,1-(h.dist-8)/14);   /* e perde força com a distância */
+      if(Math.random()<power){
+        any=true;hit.add(e);e.hp-=(head?4:2)*(power>.6?1:.6);e.flash=.1;e.hitSide=Math.random()<.5?-1:1;
+        for(let i=0;i<4;i++)drop(h.p.x,h.p.y,h.p.z,3.4,rnd(.03,.06));
+        if(e.hp<=0){explode(e);for(let i=0;i<12;i++)drop(e.x,rnd(.6,1.6),e.z,5.5,rnd(.04,.09));   /* a espingarda estoura de verdade */
+          scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=(head?150:100)*(e.big?2:1);S.score+=pts;onKill(e,head,pts);hit.delete(e);kills++;}}
+      if(pierced>=3){end=h.p;break;}
     }
+    if(wh&&pierced<3){
+      if(wh.object.userData.tent){if(Math.random()<.4)bleed(wh.object.userData.tent,wh.point);}
+      else if(wh.face&&Math.random()<.6){const n=wh.face.normal.clone().transformDirection(wh.object.matrixWorld);   /* bateu na parede: borrifa tinta */
+        if(Math.abs(n.y)>.5)splat(wh.point.x,wh.point.y+.005,wh.point.z,rnd(.06,.12));else splat(wh.point.x+n.x*.01,wh.point.y,wh.point.z+n.z*.01,rnd(.06,.12),Math.atan2(n.x,n.z));}}
     tracer(mw,end||ray.ray.origin.clone().addScaledVector(ray.ray.direction,30));
   }
   if(any){S.hit=.18;play('respingo',.2,rnd(1.2,1.5),.1);}
@@ -1695,11 +1722,11 @@ function shoot(i){
   gun.ammo--;gun.cool=.09;gun.kick=1;gun.pull=1;gun.t=.06;gun.fs=rnd(.85,1.3);gun.flash.rotation.z=rnd(0,6.3);gun.star.rotation.z=rnd(0,6.3);eject(gun);
   if(!play('tiro',.16,(i?1.04:.96)*rnd(.96,1.04)))beep(i?250:195,.07,'sawtooth',.07,60);
   camera.updateMatrixWorld(true);enemies.forEach(e=>e.g.updateMatrixWorld(true));
-  ray.setFromCamera({x:rnd(-.012,.012),y:rnd(-.018,.018)},camera);
-  const h=ray.intersectObjects(walls.concat(enemies.flatMap(e=>e.parts)))[0];
-  if(h&&h.object.userData.tent)bleed(h.object.userData.tent,h.point);
-  if(h&&h.object.userData.e){
-    const {e,head}=h.object.userData;
+  ray.setFromCamera({x:rnd(-.005,.005),y:rnd(-.007,.007)},camera);
+  const wh=ray.intersectObjects(walls)[0],eh=capsuleHits(ray,wh?wh.distance:1e9)[0];
+  if(!eh&&wh&&wh.object.userData.tent)bleed(wh.object.userData.tent,wh.point);
+  if(eh){
+    const {e,head}=eh,h={point:eh.p};
     e.hp-=head?2:1;for(let i=0;i<4;i++)drop(h.point.x,h.point.y,h.point.z,2.5,rnd(.025,.05));e.flash=.1;e.hitSide=Math.random()<.5?-1:1;S.hit=.15;play('respingo',.12,rnd(1.3,1.6),.12);beep(head?1400:900,.07,'square',.06);
     if(e.hp<=0){explode(e);scene.remove(e.g);enemies.splice(enemies.indexOf(e),1);const pts=(head?150:100)*(e.big?2:1);S.score+=pts;onKill(e,head,pts);}
   }
